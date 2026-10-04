@@ -1410,6 +1410,7 @@ export const zhCN = {
       personalization: "个性化",
       connections: "连接",
       apiKeys: "API",
+      attachedEngines: "Attached engines",
       remoteLan: "远程与局域网",
       about: "关于",
       voice: "语音",
