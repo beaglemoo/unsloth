@@ -1417,6 +1417,7 @@ export const fr = {
       personalization: "Personnalisation",
       connections: "Connexions",
       apiKeys: "API",
+      attachedEngines: "Attached engines",
       remoteLan: "Accès distant et LAN",
       about: "À propos",
       data: "Données",

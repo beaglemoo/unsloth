@@ -1414,6 +1414,7 @@ export const ja = {
       personalization: "パーソナライズ",
       connections: "接続",
       apiKeys: "API",
+      attachedEngines: "Attached engines",
       remoteLan: "リモートとLAN",
       about: "情報",
       voice: "音声",
