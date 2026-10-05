@@ -1412,7 +1412,7 @@ export const ar = {
       personalization: "التخصيص",
       connections: "الاتصالات",
       apiKeys: "API",
-      attachedEngines: "Attached engines",
+      attachedEngines: "oMLX",
       remoteLan: "الوصول عن بُعد والشبكة المحلية",
       about: "حول",
       data: "البيانات",
