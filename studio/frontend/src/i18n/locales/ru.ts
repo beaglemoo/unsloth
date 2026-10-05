@@ -1415,7 +1415,7 @@ export const ru = {
       personalization: "Персонализация",
       connections: "Подключения",
       apiKeys: "API",
-      attachedEngines: "Attached engines",
+      attachedEngines: "oMLX",
       remoteLan: "Удалённый доступ и LAN",
       about: "О программе",
       data: "Данные",
