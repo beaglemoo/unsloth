@@ -1412,7 +1412,7 @@ export const ko = {
       personalization: "개인 맞춤 설정",
       connections: "연결",
       apiKeys: "API",
-      attachedEngines: "oMLX",
+      attachedEngines: "엔진",
       remoteLan: "원격 및 LAN",
       about: "정보",
       data: "데이터",
