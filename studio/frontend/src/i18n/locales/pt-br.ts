@@ -1415,7 +1415,7 @@ export const ptBR = {
       personalization: "Personalização",
       connections: "Conexões",
       apiKeys: "API",
-      attachedEngines: "oMLX",
+      attachedEngines: "Motores",
       remoteLan: "Remoto e LAN",
       about: "Sobre",
       voice: "Voz",
