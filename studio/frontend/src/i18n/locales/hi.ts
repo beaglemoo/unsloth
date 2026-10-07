@@ -1416,7 +1416,7 @@ export const hi = {
       personalization: "वैयक्तिकरण",
       connections: "कनेक्शन",
       apiKeys: "API",
-      attachedEngines: "oMLX",
+      attachedEngines: "इंजन",
       remoteLan: "रिमोट और LAN",
       about: "परिचय",
       data: "डेटा",
