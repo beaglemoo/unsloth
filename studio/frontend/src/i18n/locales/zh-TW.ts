@@ -1476,6 +1476,7 @@ export const zhTW = {
       data: "資料",
       knowledge: "知識",
       apiKeys: "API",
+      attachedEngines: "Engines",
       remoteLan: "遠端與區域網路",
       agents: "代理程式",
       keyboardShortcuts: "快速鍵",
