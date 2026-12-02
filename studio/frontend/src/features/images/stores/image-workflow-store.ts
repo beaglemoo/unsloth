@@ -6,7 +6,7 @@ import {
   type ImageEngine,
   persistEngine,
   readStoredEngine,
-} from "../comfyui/engine-choice";
+} from "../comfyui/engine-choice.ts";
 import type { WorkflowId } from "../workflows";
 
 export interface AdapterDeployRequest {
