@@ -477,6 +477,9 @@ def test_helpers_the_installers_invoke_are_scanned():
             if name == "__init__.py":
                 # A presence marker, not a helper; by name it would resolve to studio/__init__.py.
                 continue
+            if name in {"_fork.py", "update-fork.sh"}:
+                # Fork: a marker file and the update hint the guards print, never invoked by an installer.
+                continue
             for candidate in (
                 path.parent / reference,
                 REPO_ROOT / reference,
