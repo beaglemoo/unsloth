@@ -773,7 +773,7 @@ def test_system_one_decision_holds_the_claim_and_releases(studio, monkeypatch, o
         def __init__(self, *args, **kwargs):
             pass
 
-        async def create_decision(self, model, state, questions):
+        async def create_decision(self, model, state, questions, images = None):
             seen.append(arbiter.omlx_holds())
             if outcome == "upstream_failure":
                 raise httpx.ConnectError("down")
@@ -820,7 +820,7 @@ def test_system_one_decision_passes_saved_headers_to_the_held_client(studio, mon
         def __init__(self, *args, **kwargs):
             built.append((args, kwargs, arbiter.omlx_holds()))
 
-        async def create_decision(self, model, state, questions):
+        async def create_decision(self, model, state, questions, images = None):
             return {"answers": {}}
 
     monkeypatch.setattr(systemone, "arun_as", arun_as)
