@@ -4056,6 +4056,15 @@ class _ToolLoopTimingTransport:
             raise AttributeError(name)
         return getattr(self._inner, name)
 
+    @property
+    def before_send(self) -> Any:
+        return self._inner.before_send
+
+    @before_send.setter
+    def before_send(self, value: Any) -> None:
+        # The tool loop assigns this hook; the inner transport reads it, so a write must reach it.
+        self._inner.before_send = value
+
     @staticmethod
     def _payload(line: Any) -> Optional[dict]:
         if not isinstance(line, str) or not line.startswith("data:"):
