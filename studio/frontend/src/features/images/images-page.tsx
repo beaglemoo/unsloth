@@ -3216,10 +3216,10 @@ export function ImagesPage({
   );
 
   // `via`: "import" names what was not applied in its own toast; "vary" restores silently for the Vary run.
-  const restoreSettings = useCallback((image: GalleryImage, exactCaption = false, via: "restore" | "import" | "vary" = "restore"): boolean => {
+  const restoreSettings = useCallback((image: GalleryImage, exactCaption = false, via: "restore" | "import" | "vary" = "restore", supportedNow: WorkflowId[] | null = supported): boolean => {
     // An unsupported tab would fall back to Create and pair these settings with Create's draft.
     const reopened = recipeWorkflowTab(image.workflow);
-    if (!isWorkflowEnabled(reopened, supported)) {
+    if (!isWorkflowEnabled(reopened, supportedNow)) {
       toast.warning(`This image was made with ${recipeWorkflowLabel(image.workflow)}, which the loaded model cannot run`, {
         description: "Load a model that supports it, then restore its settings again.",
       });
@@ -3630,9 +3630,20 @@ export function ImagesPage({
         return;
       }
       setEngine("studio");
-      restoreSettings(image);
+      // Leaving ComfyUI mode: `supported` still says ["create"] until the next render, so test the record
+      // against what Studio's own engine supports instead of the stale ComfyUI list.
+      const studioSupported: WorkflowId[] | null = !comfyMode
+        ? supported
+        : external
+          ? [...CONNECTION_WORKFLOWS]
+          : status?.loaded
+            ? WORKFLOW_TABS.filter((t) =>
+                (status.workflows ?? []).includes(t.requires === null ? "txt2img" : t.requires),
+              ).map((t) => t.id)
+            : null;
+      restoreSettings(image, false, "restore", studioSupported);
     },
-    [comfyAvailable, restoreSettings, setEngine, setWorkflow],
+    [comfyAvailable, comfyMode, external, restoreSettings, setEngine, setWorkflow, status, supported],
   );
 
   // A locked ratio keeps the paired dimension in step; "custom" frees both, Flip swaps W/H. ratioHW is h/w for [a,b].

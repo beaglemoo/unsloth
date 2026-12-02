@@ -120,7 +120,7 @@ test("the page routes a ComfyUI record to the panel and any other to Studio", ()
   assert.match(page, /prev === "generating" \? null : prev/);
   assert.match(wrapper, /setEngine\("comfyui"\)/);
   assert.match(wrapper, /requestRecall\(comfyRecall\)/);
-  assert.match(wrapper, /setEngine\("studio"\);\s*restoreSettings\(image\)/);
+  assert.match(wrapper, /setEngine\("studio"\);[\s\S]*?restoreSettings\(image,/);
   // the Recipe popover restores through the wrapper, and Studio's own restore is untouched
   assert.match(page, /<RecipePopover image=\{selected\} onRestore=\{restoreFromRecipe\}/);
   const restore = page.slice(page.indexOf("const restoreSettings = useCallback"), start);
