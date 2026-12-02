@@ -89,7 +89,7 @@ def test_garbage_input_never_raises(tree):
 
 
 def test_scan_models_dir_skips_denied_children(tree):
-    from routes.models import _scan_models_dir
+    from hub.services.models.local_inventory import _scan_models_dir
 
     models, denied, allowed = tree
     names = {Path(row.path).name for row in _scan_models_dir(models)}
@@ -97,13 +97,13 @@ def test_scan_models_dir_skips_denied_children(tree):
 
 
 def test_scan_models_dir_returns_nothing_for_a_denied_root(tree):
-    from routes.models import _scan_models_dir
+    from hub.services.models.local_inventory import _scan_models_dir
     _, denied, _ = tree
     assert _scan_models_dir(denied) == []
 
 
 def test_scan_models_dir_unaffected_without_a_denylist(tree, monkeypatch):
-    from routes.models import _scan_models_dir
+    from hub.services.models.local_inventory import _scan_models_dir
 
     models, _, _ = tree
     monkeypatch.setattr(settings, "get_config", lambda: _config())

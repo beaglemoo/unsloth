@@ -47,7 +47,7 @@ from hub.services.models import common as model_common
 from hub.services.models.hermes import scan_hermes_dir
 from hub.services.models.ollama import scan_ollama_dir
 from utils.hidden_models import is_hidden_model
-from utils.scan_denylist import filter_denied
+from utils.scan_denylist import filter_denied, is_denied
 from utils.paths.path_utils import is_appledouble_metadata
 from utils.paths.scan_folder_health import (
     annotate_scan_folders,
@@ -409,7 +409,7 @@ def _scan_models_dir(
     limit: int | None = None,
     entry_limit: int | None = None,
 ) -> List[LocalModelInfo]:
-    if not models_dir.exists() or not models_dir.is_dir():
+    if not models_dir.exists() or not models_dir.is_dir() or is_denied(models_dir):
         return []
 
     _is_self_model = _is_model_directory_for_scan(
@@ -442,6 +442,8 @@ def _scan_models_dir(
         if entry_limit is not None and visited > entry_limit:
             break
         try:
+            if is_denied(child):
+                continue
             is_dir = child.is_dir()
             # A loose mmproj, MTP drafter or imatrix is a companion, not a model of its own.
             is_gguf_file = (
