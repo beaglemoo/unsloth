@@ -1,7 +1,7 @@
 [submodule "studio/engines/omlx"]
 	path = studio/engines/omlx
 	url = https://github.com/beaglemoo/omlx.git
-	branch = chore/merge-upstream-0.8.5.dev1
+	branch = chore/merge-upstream-main-2026-12-02
 [submodule "studio/engines/comfyui"]
 	path = studio/engines/comfyui
 	url = https://github.com/Comfy-Org/ComfyUI.git
