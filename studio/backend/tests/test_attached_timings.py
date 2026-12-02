@@ -186,3 +186,35 @@ def test_tool_loop_final_usage_keeps_summed_engine_timings():
     assert body["timings"]["predicted_n"] == 10.0
     assert body["timings"]["predicted_ms"] == 500.0
     assert body["timings"]["predicted_per_second"] == pytest.approx(20.0)
+
+
+def test_tool_loop_timing_transport_forwards_before_send_to_inner():
+    class Transport:
+        heals_text_tool_calls = True
+        sanitizes_provider_frames = True
+        preserves_reasoning = False
+        before_send = None
+        marker = "inner"
+
+    inner = Transport()
+    wrapper = _ToolLoopTimingTransport(inner)
+    assert hasattr(wrapper, "before_send") and wrapper.before_send is None
+
+    def hook(messages):
+        return messages
+
+    wrapper.before_send = hook
+    assert inner.before_send is hook
+    assert wrapper.before_send is hook
+    assert "before_send" not in vars(wrapper)
+    # Reads of other attributes still delegate.
+    assert wrapper.marker == "inner"
+
+
+def test_tool_loop_timing_transport_before_send_absent_stays_absent():
+    class Transport:
+        heals_text_tool_calls = True
+        sanitizes_provider_frames = True
+
+    wrapper = _ToolLoopTimingTransport(Transport())
+    assert not hasattr(wrapper, "before_send")
