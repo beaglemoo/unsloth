@@ -22,8 +22,10 @@
 # Bumped 2026-11-26 to the PyPI 2026.11.12 release commit 0c745cc8 (mlx==0.32.4, mlx-lm <=0.32.2, mlx-vlm <=0.8.1);
 # 58 later zoo main commits carry the same version string (CUDA/GRPO/vLLM only, none touch unsloth_zoo/mlx or speculative),
 # so the installer checks the recorded commit_id as well.
+# Bumped 2026-12-02 to zoo fc41a246 (2026.11.13, mlx==0.32.5, mlx-lm <=0.32.2, mlx-vlm <=0.8.1): upstream Studio at 4f6a763b11
+# requires unsloth-zoo >=2026.11.13 and moved _MLX_PINS to mlx 0.32.5.
 
 [unsloth-zoo]
-version = "2026.11.12"
+version = "2026.11.13"
 url = "https://github.com/unslothai/unsloth-zoo"
-commit = "0c745cc812808e90cb41b4acdff18031a2581c5b"
+commit = "fc41a2466be324eb86b866dd4d04b2f8960a5024"
