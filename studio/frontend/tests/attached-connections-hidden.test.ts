@@ -80,7 +80,8 @@ test("the Connections list renders only the filtered rows and links to the tab",
   assert.match(dialog, /connectionsListView\(providers\)/);
   assert.match(dialog, /\.filter\(\(\{ provider \}\) => !isAttachedConnection\(provider\)\)/);
   assert.match(dialog, /listedProviders\.map\(\(\{ provider, enabled \}\) =>/);
-  assert.match(dialog, /listedProviders\.length\} connections/);
+  assert.match(dialog, /connectionCount = listedProviders\.length/);
+  assert.match(dialog, /\$\{connectionCount\} \$\{connectionCount === 1 \? "connection" : "connections"\}/);
   assert.match(dialog, /totalModels = listView\.modelCount/);
   assert.match(dialog, /openDialog\("attached-engines"\)/);
   // no list or count reads the unfiltered rows
