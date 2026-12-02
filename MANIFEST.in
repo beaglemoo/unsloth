@@ -31,6 +31,7 @@ prune studio/src-tauri/linux
 prune studio/src-tauri/windows
 prune studio/src-tauri/dmg
 prune studio/src-tauri/capabilities
+prune studio/src-tauri/launch-agents
 # `prune` only takes directories, so the crate's root files need naming. Without
 # these the sdist still carried Cargo.lock and the tauri*.json configs even though
 # exclude-package-data kept them out of the wheel.

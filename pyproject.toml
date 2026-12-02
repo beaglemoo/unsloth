@@ -136,6 +136,7 @@ exclude = [
     "src-tauri/windows/**",
     "src-tauri/dmg/**",
     "src-tauri/capabilities/**",
+    "src-tauri/launch-agents/**",
     "src-tauri/Cargo.lock",
     "src-tauri/Cargo.toml",
     "src-tauri/build.rs",
