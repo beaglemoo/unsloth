@@ -77,6 +77,8 @@ pub(crate) struct DesktopEngineSettings {
     /// oMLX is owned by an independent local service. Studio still uses its
     /// loopback API, but never controls the bundled oMLX helper.
     pub(crate) external_omlx: bool,
+    /// The independently managed service is stock oMLX's native menu-bar app.
+    pub(crate) native_omlx: bool,
 }
 
 /// The default for a helper nobody has chosen for: oMLX on (it was the only helper), ComfyUI off.
@@ -113,7 +115,9 @@ pub(crate) fn chosen(settings: &DesktopEngineSettings, name: &str) -> bool {
 
 /// Whether `name` should be running: the master switch on and the helper's own choice on.
 pub(crate) fn wanted(settings: &DesktopEngineSettings, name: &str, master_enabled: bool) -> bool {
-    master_enabled && chosen(settings, name) && !(name == "omlx" && settings.external_omlx)
+    master_enabled
+        && chosen(settings, name)
+        && !(name == "omlx" && (settings.external_omlx || settings.native_omlx))
 }
 
 /// Anything that is not a JSON object with valid fields falls back per field: one bad value
@@ -135,6 +139,10 @@ pub(crate) fn parse_settings(text: &str) -> DesktopEngineSettings {
     settings.engines_enabled = body.get("engines_enabled").and_then(|v| v.as_bool());
     settings.external_omlx = body
         .get("external_omlx")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    settings.native_omlx = body
+        .get("native_omlx")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     if let Some(helpers) = body.get("helpers") {
@@ -165,6 +173,9 @@ pub(crate) fn render_settings(settings: &DesktopEngineSettings) -> String {
     body.insert("engine_lifetime".into(), settings.lifetime.as_str().into());
     if settings.external_omlx {
         body.insert("external_omlx".into(), true.into());
+    }
+    if settings.native_omlx {
+        body.insert("native_omlx".into(), true.into());
     }
     let mut helpers = serde_json::Map::new();
     for name in ["omlx", "comfyui"] {

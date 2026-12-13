@@ -218,7 +218,8 @@ external_omlx() {
   python3 - "$(engines_desktop_file)" <<'PY'
 import json, sys
 try:
-    print("1" if json.load(open(sys.argv[1])).get("external_omlx") is True else "0")
+    data = json.load(open(sys.argv[1]))
+    print("1" if data.get("external_omlx") is True or data.get("native_omlx") is True else "0")
 except Exception:
     print("0")
 PY

@@ -14,7 +14,7 @@
 #              example after committing locally)
 #
 # Steps:
-#   1. preconditions: the checkout is on feat/external-omlx (override with FORK_BRANCH)
+#   1. preconditions: the checkout is on feat/native-omlx-client (override with FORK_BRANCH)
 #   2. git fetch origin; refuse if the working tree is dirty (tracked files) or the branch has
 #      diverged from origin. Fast-forward only. A checkout that is ahead of origin is up to date.
 #   3. show the incoming commit list
@@ -28,7 +28,7 @@
 # opens Terminal on this script.
 #
 # Environment (all optional; the overrides exist for tests): FORK_REPO (default: this checkout),
-#   FORK_BRANCH (default feat/external-omlx), BUILD_FORK (default build-fork-mac.sh),
+#   FORK_BRANCH (default feat/native-omlx-client), BUILD_FORK (default build-fork-mac.sh),
 #   UPDATE_ENGINES (default update-engines-mac.sh)
 set -euo pipefail
 
@@ -50,7 +50,7 @@ export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${FORK_REPO:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
-BRANCH="${FORK_BRANCH:-feat/external-omlx}"
+BRANCH="${FORK_BRANCH:-feat/native-omlx-client}"
 BUILD_FORK="${BUILD_FORK:-$SCRIPT_DIR/build-fork-mac.sh}"
 UPDATE_ENGINES="${UPDATE_ENGINES:-$SCRIPT_DIR/update-engines-mac.sh}"
 REMOTE=origin

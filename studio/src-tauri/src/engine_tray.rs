@@ -783,7 +783,45 @@ async fn load_model(urls: &EngineUrls, dir: &str) -> Result<(), String> {
 }
 
 async fn unload_model(urls: &EngineUrls, dir: &str) -> Result<(), String> {
-    if crate::engine_lifetime::load().external_omlx {
+    let settings = crate::engine_lifetime::load();
+    if settings.native_omlx {
+        let client = loopback_http::client(STATUS_TIMEOUT).map_err(|e| e.to_string())?;
+        let (stats, status) = tokio::join!(
+            client.get(format!("{}/admin/api/stats", urls.omlx)).send(),
+            client.get(format!("{}/v1/models/status", urls.omlx)).send(),
+        );
+        let stats = stats.map_err(|e| e.to_string())?;
+        let status = status.map_err(|e| e.to_string())?;
+        let active = stats
+            .error_for_status()
+            .map_err(|e| e.to_string())?
+            .json::<Value>()
+            .await
+            .map_err(|e| e.to_string())?
+            .get("active_models")
+            .cloned()
+            .ok_or("native oMLX returned ambiguous activity status")?;
+        let idle = |name: &str| active.get(name).and_then(Value::as_u64) == Some(0);
+        if !idle("total_active_requests") || !idle("total_waiting_requests") {
+            return Err("native oMLX is busy serving another client".into());
+        }
+        let models = status
+            .error_for_status()
+            .map_err(|e| e.to_string())?
+            .json::<Value>()
+            .await
+            .map_err(|e| e.to_string())?
+            .get("models")
+            .and_then(Value::as_array)
+            .cloned()
+            .ok_or("native oMLX returned ambiguous model status")?;
+        if models
+            .iter()
+            .any(|row| row.get("is_loading").and_then(Value::as_bool) != Some(false))
+        {
+            return Err("native oMLX is loading a model or returned ambiguous status".into());
+        }
+    } else if settings.external_omlx {
         let client = loopback_http::client(STATUS_TIMEOUT).map_err(|e| e.to_string())?;
         let response = client
             .get(format!("{}/v1/models/status", urls.omlx))

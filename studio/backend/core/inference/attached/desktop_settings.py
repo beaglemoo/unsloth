@@ -25,6 +25,12 @@ def external_omlx() -> bool:
     return bool(body and body.get("external_omlx") is True)
 
 
+def native_omlx() -> bool:
+    """Whether Studio is connected to the stock oMLX menu-bar service."""
+    body = _read()
+    return bool(body and body.get("native_omlx") is True)
+
+
 def _read() -> Optional[dict[str, Any]]:
     try:
         body = json.loads((engines_home() / "desktop.json").read_text(encoding = "utf-8"))

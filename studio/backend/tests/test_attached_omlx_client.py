@@ -14,7 +14,7 @@ _BACKEND = Path(__file__).resolve().parents[1]
 if str(_BACKEND) not in sys.path:
     sys.path.insert(0, str(_BACKEND))
 
-from core.inference.attached import AttachedEngineError  # noqa: E402
+from core.inference.attached import AttachedEngineBusy, AttachedEngineError  # noqa: E402
 from core.inference.attached.omlx_client import OmlxClient, OmlxModel  # noqa: E402
 
 SWIFT_DIR = "ukisai--Swift-1.5-27B-oQ4e-mtp"
@@ -114,6 +114,12 @@ class Server:
 
 def run(coro):
     return asyncio.run(coro)
+
+
+@pytest.fixture(autouse = True)
+def _isolated_desktop_mode(monkeypatch):
+    monkeypatch.setattr("core.inference.attached.desktop_settings.native_omlx", lambda: False)
+    monkeypatch.setattr("core.inference.attached.desktop_settings.external_omlx", lambda: False)
 
 
 def test_status_parses_live_shape():
@@ -507,3 +513,32 @@ def test_unload_all_waits_for_drain_to_complete(monkeypatch):
     client = OmlxClient("http://mock", transport = httpx.MockTransport(handler))
     assert run(client.unload_all()) == ["m"]
     assert sleeps == [0.2]
+
+
+def test_native_unload_requires_idle_stats_and_verifies_a_202_drain(monkeypatch):
+    monkeypatch.setattr("core.inference.attached.desktop_settings.native_omlx", lambda: True)
+    monkeypatch.setattr("core.inference.attached.desktop_settings.external_omlx", lambda: True)
+    state = {"released": False}
+    def handler(request):
+        if request.url.path == "/admin/api/stats":
+            return httpx.Response(200, json = {"active_models": {"total_active_requests": 0, "total_waiting_requests": 0}})
+        if request.url.path == "/v1/models/status":
+            return httpx.Response(200, json = {"models": [] if state["released"] else [_row("m", "/m", loaded = True)]})
+        if request.method == "POST":
+            state["released"] = True
+            return httpx.Response(202, json = {"status": "unloading"})
+        return httpx.Response(404)
+    run(OmlxClient("http://mock", transport = httpx.MockTransport(handler)).unload("m"))
+
+
+def test_native_unload_refuses_nonzero_or_ambiguous_activity(monkeypatch):
+    monkeypatch.setattr("core.inference.attached.desktop_settings.native_omlx", lambda: True)
+    monkeypatch.setattr("core.inference.attached.desktop_settings.external_omlx", lambda: True)
+    def handler(request):
+        if request.url.path == "/admin/api/stats":
+            return httpx.Response(200, json = {"active_models": {"total_active_requests": 1, "total_waiting_requests": 0}})
+        if request.url.path == "/v1/models/status":
+            return httpx.Response(200, json = {"models": [_row("m", "/m")]})
+        return httpx.Response(500)
+    with pytest.raises(AttachedEngineBusy):
+        run(OmlxClient("http://mock", transport = httpx.MockTransport(handler)).unload("m"))

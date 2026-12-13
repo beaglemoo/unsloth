@@ -296,7 +296,7 @@ pub(crate) fn stop_on_quit() {
     let mut targets = Targets::from_states(&states);
     // An external oMLX service can be serving pi while Studio exits. Its lifecycle
     // is never Studio's to manage.
-    if settings.external_omlx {
+    if settings.external_omlx || settings.native_omlx {
         targets.omlx = false;
     }
     if !stops_on_quit(settings.lifetime, enabled, targets.any()) {

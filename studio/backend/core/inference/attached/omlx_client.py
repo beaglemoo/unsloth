@@ -296,11 +296,53 @@ class OmlxClient:
         await self._post(f"/admin/api/models/{quote(dir_id, safe = '')}/load", _LOAD_TIMEOUT)
 
     async def unload(self, model_id: str) -> None:
-        if desktop_settings.external_omlx():
+        native = desktop_settings.native_omlx()
+        if desktop_settings.external_omlx() and not native:
             status = await self.status()
             if not status.reachable or not status.protected_idle_unload:
                 raise AttachedEngineError("External oMLX does not advertise protected idle unload.")
-        await self._post(f"/v1/models/{quote(model_id, safe = '')}/unload", _UNLOAD_TIMEOUT)
+        if native:
+            await self._native_idle_preflight()
+        code = await self._post(f"/v1/models/{quote(model_id, safe = '')}/unload", _UNLOAD_TIMEOUT)
+        if native and code == 202:
+            await self._wait_released(model_id)
+
+    async def _native_idle_preflight(self) -> None:
+        """Refuse stock oMLX's aborting unload endpoint unless its complete live state is idle."""
+        try:
+            async with self._client() as client:
+                stats, status = await asyncio.gather(
+                    client.get("/admin/api/stats"), client.get("/v1/models/status")
+                )
+                stats.raise_for_status()
+                status.raise_for_status()
+                active = stats.json().get("active_models")
+                models = status.json().get("models")
+        except (httpx.HTTPError, ValueError, AttributeError) as exc:
+            raise AttachedEngineError(f"Cannot verify native oMLX is idle ({type(exc).__name__}).") from exc
+        if not isinstance(active, dict) or not isinstance(models, list):
+            raise AttachedEngineError("Cannot verify native oMLX is idle (unexpected status).")
+        totals = (active.get("total_active_requests"), active.get("total_waiting_requests"))
+        if any(isinstance(value, bool) or not isinstance(value, int) or value != 0 for value in totals):
+            raise AttachedEngineBusy(BUSY_MESSAGE)
+        for row in models:
+            if not isinstance(row, dict) or not isinstance(row.get("is_loading"), bool):
+                raise AttachedEngineError("Cannot verify native oMLX is idle (ambiguous model state).")
+            if row["is_loading"]:
+                raise AttachedEngineBusy(BUSY_MESSAGE)
+
+    async def _wait_released(self, model_id: str, timeout_s: float = 10.0) -> None:
+        deadline = time.monotonic() + timeout_s
+        while True:
+            status = await self.status()
+            if not status.reachable:
+                raise AttachedEngineError("Cannot verify native oMLX residency after unload.")
+            row = _row_for(status.models, model_id)
+            if row is None or not (row.loaded or row.is_loading):
+                return
+            if time.monotonic() >= deadline:
+                raise AttachedEngineError(f"Native oMLX model is still loaded or loading: {model_id}")
+            await asyncio.sleep(0.2)
 
     async def unload_all(self, *, timeout_s: float = 10.0) -> list[str]:
         """Unload pinned and loading models too, and verify that draining has finished.
@@ -334,11 +376,12 @@ class OmlxClient:
                 )
             await asyncio.sleep(0.2)
 
-    async def _post(self, path: str, timeout: httpx.Timeout) -> None:
+    async def _post(self, path: str, timeout: httpx.Timeout) -> int:
         try:
             async with self._client(timeout) as client:
                 response = await client.post(path)
                 response.raise_for_status()
+                return response.status_code
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 409 and _error_type(exc.response) == "model_busy":
                 raise AttachedEngineBusy(BUSY_MESSAGE) from exc

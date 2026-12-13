@@ -192,7 +192,7 @@ fn snapshot(error: Option<String>) -> EngineHelpersStatus {
         error,
         engines_enabled: master,
         engine_lifetime: settings.lifetime,
-        external_omlx: settings.external_omlx,
+        external_omlx: settings.external_omlx || settings.native_omlx,
         cli: CLI_VERSION,
     }
 }
@@ -238,7 +238,7 @@ fn chosen_names() -> Vec<&'static str> {
     all_names()
         .into_iter()
         .filter(|name| crate::engine_lifetime::chosen(&settings, name))
-        .filter(|name| !(*name == "omlx" && settings.external_omlx))
+        .filter(|name| !(*name == "omlx" && (settings.external_omlx || settings.native_omlx)))
         .collect()
 }
 
@@ -323,7 +323,10 @@ pub(crate) async fn engine_helper_set_enabled(
     enabled: bool,
 ) -> Result<EngineHelpersStatus, String> {
     plist_of(&name)?;
-    if name == "omlx" && crate::engine_lifetime::load().external_omlx {
+    if name == "omlx" && {
+        let settings = crate::engine_lifetime::load();
+        settings.external_omlx || settings.native_omlx
+    } {
         return Err(
             "oMLX is externally managed; change external_omlx before enabling its bundled helper"
                 .into(),
@@ -532,7 +535,10 @@ fn exit_code(status: &EngineHelpersStatus) -> i32 {
 fn run_command(command: CliCommand, target: CliTarget) -> EngineHelpersStatus {
     if matches!(target, Some("omlx"))
         && matches!(command, CliCommand::Register | CliCommand::Restart)
-        && crate::engine_lifetime::load().external_omlx
+        && {
+            let settings = crate::engine_lifetime::load();
+            settings.external_omlx || settings.native_omlx
+        }
     {
         return snapshot(Some(
             "oMLX is externally managed; its bundled helper cannot be registered or restarted"
