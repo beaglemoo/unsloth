@@ -51,6 +51,8 @@
 #   COMFYUI_PYTHON           python spec for the ComfyUI venv (default 3.13)
 #   UNSLOTH_BUILD_COMFYUI    1 (default) builds the ComfyUI venv; 0 skips its submodule checks,
 #                            staging and swap (the wrapper is still staged)
+#   UNSLOTH_EXTERNAL_OMLX    1 skips the bundled oMLX venv. Use when desktop.json has
+#                            external_omlx=true and oMLX is maintained independently.
 #   FORCE_REPLACE_RUNNING=1  refresh a venv even while a helper is running from it
 set -euo pipefail
 
@@ -85,9 +87,10 @@ OMLX_EXTRAS="${OMLX_EXTRAS:-}"
 OMLX_WITH_CUSTOM_KERNEL="${OMLX_WITH_CUSTOM_KERNEL:-1}"
 COMFYUI_PYTHON="${COMFYUI_PYTHON:-3.13}"
 BUILD_COMFYUI="${UNSLOTH_BUILD_COMFYUI:-1}"
+EXTERNAL_OMLX="${UNSLOTH_EXTERNAL_OMLX:-0}"
 
 # Submodules that are initialised, pin-checked and built. UNSLOTH_BUILD_COMFYUI=0 drops comfyui.
-ENGINE_SUBMODULES=(omlx)
+[ "$EXTERNAL_OMLX" = 1 ] && ENGINE_SUBMODULES=() || ENGINE_SUBMODULES=(omlx)
 [ "$BUILD_COMFYUI" = 0 ] || ENGINE_SUBMODULES+=(comfyui)
 
 OMLX_COMMIT=""
@@ -117,7 +120,9 @@ init_submodules() {
       git -C "$REPO" submodule update --init ${depth[@]+"${depth[@]}"} "studio/engines/$sub"
     fi
   done
-  OMLX_COMMIT="$(git -C "$ENGINES_SRC/omlx" rev-parse HEAD)"
+  if [ "$EXTERNAL_OMLX" != 1 ]; then
+    OMLX_COMMIT="$(git -C "$ENGINES_SRC/omlx" rev-parse HEAD)"
+  fi
   if [ "$BUILD_COMFYUI" != 0 ]; then
     COMFYUI_COMMIT="$(git -C "$ENGINES_SRC/comfyui" rev-parse HEAD)"
   fi
@@ -129,6 +134,7 @@ init_submodules() {
 check_submodule_pins() {
   local line sub dirty paths=()
   for sub in "${ENGINE_SUBMODULES[@]}"; do paths+=("studio/engines/$sub"); done
+  [ "${#paths[@]}" -gt 0 ] || return 0
   while IFS= read -r line; do
     case "${line:0:1}" in
       " ") ;;
@@ -649,7 +655,7 @@ main() {
   touch "$MARKER"
   case "$MODE" in
     swap)
-      swap_venv "$ENGINES_HOME/omlx"
+      [ "$EXTERNAL_OMLX" = 1 ] || swap_venv "$ENGINES_HOME/omlx"
       if [ "$BUILD_COMFYUI" != 0 ]; then swap_venv "$ENGINES_HOME/comfyui"; fi
       [ "$PENDING_SWAPS" = 0 ] || die "$PENDING_SWAPS staged venv(s) not swapped (an engine is running)"
       log "swap done"
@@ -668,14 +674,14 @@ main() {
   check_submodule_pins
   stage_wrappers
   if [ "$SKIP_VENVS" = 0 ]; then
-    stage_omlx
+    [ "$EXTERNAL_OMLX" = 1 ] || stage_omlx
     if [ "$BUILD_COMFYUI" != 0 ]; then
       stage_comfyui
     else
       log "comfyui: skipped (UNSLOTH_BUILD_COMFYUI=0)"
     fi
     if [ "$MODE" = full ]; then
-      swap_venv "$ENGINES_HOME/omlx"
+      [ "$EXTERNAL_OMLX" = 1 ] || swap_venv "$ENGINES_HOME/omlx"
       if [ "$BUILD_COMFYUI" != 0 ]; then swap_venv "$ENGINES_HOME/comfyui"; fi
     fi
   fi

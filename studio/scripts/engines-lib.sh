@@ -120,7 +120,7 @@ print("busy" if busy else "idle")' 2>/dev/null || echo busy)"
 # generating, loading, starting or queued.
 engines_require_idle() {
   local status summary busy jobs
-  if status="$(curl -fsS -m 5 "$OMLX_URL/api/status" 2>/dev/null)"; then
+  if [ "$(external_omlx)" != 1 ] && status="$(curl -fsS -m 5 "$OMLX_URL/api/status" 2>/dev/null)"; then
     summary="$(printf '%s' "$status" | omlx_status_summary)"
     busy="$(printf '%s\n' "$summary" | head -n 1)"
     [ "$busy" = 0 ] || die "oMLX is busy (active + waiting + loading = $busy); wait for it to go idle"
@@ -141,7 +141,9 @@ engines_require_idle() {
 engines_quiesce() {
   engines_require_idle
   local which=" ${*:-omlx comfyui} "
-  case "$which" in *" omlx "*) quiesce_omlx ;; esac
+  if [ "$(external_omlx)" != 1 ]; then
+    case "$which" in *" omlx "*) quiesce_omlx ;; esac
+  fi
   case "$which" in *" comfyui "*) quiesce_comfyui ;; esac
   # Migration only: the legacy ds4 launcher was idle above; ask it to unload (best effort, the
   # helper unregister that follows stops it either way).
@@ -208,6 +210,19 @@ quiesce_omlx() {
 # desktop.json is written by the app (Settings > Engines): engine_lifetime, engines_enabled and the
 # per-engine `helpers` choices. The scripts only read it, plus seed engines_enabled once (see below).
 engines_desktop_file() { printf '%s/desktop.json' "${UNSLOTH_ENGINES_HOME:-$HOME/.unsloth/engines}"; }
+
+# An independently managed oMLX service may be serving pi while Studio is upgraded. Its
+# lifecycle and idleness are outside this app's transaction.
+external_omlx() {
+  [ "${UNSLOTH_EXTERNAL_OMLX:-}" = 1 ] && { printf '1\n'; return; }
+  python3 - "$(engines_desktop_file)" <<'PY'
+import json, sys
+try:
+    print("1" if json.load(open(sys.argv[1])).get("external_omlx") is True else "0")
+except Exception:
+    print("0")
+PY
+}
 
 # with_app (the default, also for a missing or unreadable file) or always.
 engine_lifetime() {

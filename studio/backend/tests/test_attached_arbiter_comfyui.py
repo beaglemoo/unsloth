@@ -277,6 +277,15 @@ def test_a_switched_off_omlx_that_is_down_does_not_block_local_work(world):
     assert world_home and not any("Unloaded oMLX" in a for a in result.actions)
 
 
+def test_an_external_omlx_that_is_down_blocks_local_work(world):
+    (Path(__import__("os").environ["UNSLOTH_ENGINES_HOME"]) / "desktop.json").write_text(
+        json.dumps({"engines_enabled": True, "external_omlx": True})
+    )
+    world.omlx_error = AttachedEngineError("Cannot verify oMLX residency: engine is unreachable.")
+    world.omlx_reachable = False
+    assert run(arbiter.free_for_local("local_load")).error
+
+
 def test_a_wanted_omlx_that_is_down_still_blocks_local_work(world):
     (Path(__import__("os").environ["UNSLOTH_ENGINES_HOME"]) / "desktop.json").write_text(
         json.dumps({"engines_enabled": True})

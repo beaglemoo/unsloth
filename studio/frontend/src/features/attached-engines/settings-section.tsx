@@ -182,7 +182,7 @@ export function AttachedEnginesSettingsSection() {
           {helpersToggle ? (
             <SettingsRow
               label="Engines enabled"
-              description={enginesEnabledDescription(engineLifetimeOf(helpers))}
+              description={enginesEnabledDescription(engineLifetimeOf(helpers), helpers?.external_omlx === true)}
               below={
                 helpersToggle.message ? (
                   <span

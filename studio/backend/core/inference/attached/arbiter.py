@@ -467,7 +467,10 @@ async def _unload_omlx(config: AttachedEnginesConfig) -> list[str]:
         raise
     except AttachedEngineError:
         try:
-            switched_off = desktop_settings.helper_wanted("omlx") is False
+            switched_off = (
+                not desktop_settings.external_omlx()
+                and desktop_settings.helper_wanted("omlx") is False
+            )
             if switched_off and not (await client.status()).reachable:
                 return []
         except Exception:

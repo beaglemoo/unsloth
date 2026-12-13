@@ -74,6 +74,9 @@ pub(crate) struct DesktopEngineSettings {
     pub(crate) engines_enabled: Option<bool>,
     pub(crate) lifetime: EngineLifetime,
     pub(crate) helpers: HelperChoices,
+    /// oMLX is owned by an independent local service. Studio still uses its
+    /// loopback API, but never controls the bundled oMLX helper.
+    pub(crate) external_omlx: bool,
 }
 
 /// The default for a helper nobody has chosen for: oMLX on (it was the only helper), ComfyUI off.
@@ -110,7 +113,7 @@ pub(crate) fn chosen(settings: &DesktopEngineSettings, name: &str) -> bool {
 
 /// Whether `name` should be running: the master switch on and the helper's own choice on.
 pub(crate) fn wanted(settings: &DesktopEngineSettings, name: &str, master_enabled: bool) -> bool {
-    master_enabled && chosen(settings, name)
+    master_enabled && chosen(settings, name) && !(name == "omlx" && settings.external_omlx)
 }
 
 /// Anything that is not a JSON object with valid fields falls back per field: one bad value
@@ -130,6 +133,10 @@ pub(crate) fn parse_settings(text: &str) -> DesktopEngineSettings {
         }
     }
     settings.engines_enabled = body.get("engines_enabled").and_then(|v| v.as_bool());
+    settings.external_omlx = body
+        .get("external_omlx")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     if let Some(helpers) = body.get("helpers") {
         match helpers.as_object() {
             Some(map) => {
@@ -156,6 +163,9 @@ pub(crate) fn render_settings(settings: &DesktopEngineSettings) -> String {
         body.insert("engines_enabled".into(), enabled.into());
     }
     body.insert("engine_lifetime".into(), settings.lifetime.as_str().into());
+    if settings.external_omlx {
+        body.insert("external_omlx".into(), true.into());
+    }
     let mut helpers = serde_json::Map::new();
     for name in ["omlx", "comfyui"] {
         if let Some(enabled) = settings.helpers.get(name) {
@@ -432,6 +442,7 @@ mod tests {
                     omlx: Some(false),
                     comfyui: Some(true),
                 },
+                ..Default::default()
             },
             DesktopEngineSettings {
                 helpers: HelperChoices {
@@ -453,6 +464,14 @@ mod tests {
         assert_eq!(body["engine_lifetime"], "always");
         assert_eq!(body["engines_enabled"], true);
         assert!(text.ends_with('\n'));
+    }
+
+    #[test]
+    fn external_omlx_is_opt_in_and_never_wanted() {
+        let settings = parse_settings(r#"{"engines_enabled":true,"external_omlx":true}"#);
+        assert!(settings.external_omlx);
+        assert!(!wanted(&settings, "omlx", true));
+        assert!(render_settings(&settings).contains("\"external_omlx\":true"));
     }
 
     #[test]

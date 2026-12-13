@@ -66,7 +66,7 @@
 #
 # Environment: FORK_BRANCH (branch to bake, default the checked-out one), SIGNING_IDENTITY (default "Developer ID Application: james beesley (D6VHKTRR33)"),
 #              DIST_DIR (default ~/Homelab/unsloth/dist); for tests: UNSLOTH_STUDIO_VENV,
-#              BACKUP_ROOT, INSTALLED_APP, APP_PREV, QUIT_WAIT, and the engines-lib.sh variables
+#              BACKUP_ROOT, INSTALLED_APP, APP_PREV, QUIT_WAIT, UNSLOTH_EXTERNAL_OMLX=1, and the engines-lib.sh variables
 set -euo pipefail
 
 PHASE=build DRY=0 ADHOC=0
@@ -138,7 +138,7 @@ phase_build() {
   command -v cargo >/dev/null || die "cargo not found (install rustup)"
 
   log "1/5 engines"
-  run "$SCRIPT_DIR/build-engines-mac.sh"
+  run env UNSLOTH_EXTERNAL_OMLX="$(external_omlx)" "$SCRIPT_DIR/build-engines-mac.sh"
 
   log "2/5 backend version"
   local version
@@ -358,7 +358,9 @@ rollback_install() {
   local app_note=""
   # Past the swap the helpers may already run from the new bundle: stop them before it goes.
   if [ "$APP_NEW_IN_PLACE" = 1 ]; then
-    helpers_stop || warn "could not boot every helper out before restoring the app"
+    local restore_helpers=(ai.unsloth.studio.omlx ai.unsloth.studio.comfyui)
+    [ "$(external_omlx)" != 1 ] || restore_helpers=(ai.unsloth.studio.comfyui)
+    helpers_stop "${restore_helpers[@]}" || warn "could not boot every helper out before restoring the app"
     # Each engine's gate is soft and separate: one stuck engine (its unregister failed and it keeps
     # its port) must not keep the previous app and the other engine from being restored. Nothing is killed.
     local gate_label
@@ -418,11 +420,17 @@ install_app() {
   run ditto "$DIST_APP" "$staged"
   run codesign --verify --deep --strict --verbose=2 "$staged"
 
-  log "unload oMLX models and free ComfyUI, then boot the helpers out of launchd"
+  local install_helpers=(ai.unsloth.studio.omlx ai.unsloth.studio.comfyui)
+  if [ "$(external_omlx)" = 1 ]; then
+    install_helpers=(ai.unsloth.studio.comfyui)
+    log "free ComfyUI, then boot the bundled helper out of launchd (external oMLX is left running)"
+  else
+    log "unload oMLX models and free ComfyUI, then boot the helpers out of launchd"
+  fi
   engines_quiesce
   # The old bundle still contains the legacy SMAppService plist. Its CLI must unregister it
   # before this swap: a new bundle cannot address a plist it no longer contains.
-  HELPER_APP="$INSTALLED_APP" helpers_stop
+  HELPER_APP="$INSTALLED_APP" helpers_stop "${install_helpers[@]}"
   # One-time migration over a pre-removal app: no legacy ds4 job may survive into the new bundle.
   HELPER_APP="$INSTALLED_APP" helpers_clear_legacy_ds4
   # Only the ports of the helpers this run stopped (plus the legacy ds4 ones when that launcher was seen).

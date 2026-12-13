@@ -19,6 +19,12 @@ from core.inference.attached.failures import engines_home
 _DEFAULT_CHOICE = {"omlx": True, "comfyui": False}
 
 
+def external_omlx() -> bool:
+    """Whether oMLX is an independently managed local service."""
+    body = _read()
+    return bool(body and body.get("external_omlx") is True)
+
+
 def _read() -> Optional[dict[str, Any]]:
     try:
         body = json.loads((engines_home() / "desktop.json").read_text(encoding = "utf-8"))

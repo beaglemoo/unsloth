@@ -35,6 +35,8 @@ export interface EngineHelpersStatus {
   engines_enabled?: boolean;
   /** Absent from a shell older than the lifetime setting, which behaves as "always". */
   engine_lifetime?: EngineLifetime;
+  /** oMLX is maintained outside Studio and is deliberately not an SMAppService helper. */
+  external_omlx?: boolean;
 }
 
 export interface EngineHelpersToggle {
@@ -53,6 +55,14 @@ export function engineHelpersToggle(
   status: EngineHelpersStatus | null,
 ): EngineHelpersToggle | null {
   if (!status || !status.supported) return null;
+  if (status.external_omlx) {
+    return {
+      checked: status.engines_enabled ?? false,
+      message:
+        "oMLX is managed independently. This control only manages Studio's optional ComfyUI helper.",
+      isError: false,
+    };
+  }
   const error = status.error ? `Failed: ${status.error}` : null;
   const isError = error !== null;
   switch (status.state) {
@@ -104,6 +114,7 @@ export function engineHelperRow(
   name: EngineName,
 ): EngineHelperRow | null {
   if (!status || !status.supported || (status.cli ?? 1) < 2) return null;
+  if (name === "omlx" && status.external_omlx) return null;
   const helper = status.helpers.find((entry) => entry.name === name);
   if (!helper) return null;
   const checked = helper.wanted === true;

@@ -293,7 +293,12 @@ pub(crate) fn stop_on_quit() {
     let states = engine_helpers::helper_states();
     let enabled =
         engine_lifetime::resolve_enabled(&settings, engine_helpers::master_state(&states));
-    let targets = Targets::from_states(&states);
+    let mut targets = Targets::from_states(&states);
+    // An external oMLX service can be serving pi while Studio exits. Its lifecycle
+    // is never Studio's to manage.
+    if settings.external_omlx {
+        targets.omlx = false;
+    }
     if !stops_on_quit(settings.lifetime, enabled, targets.any()) {
         info!(
             "engine quit: leaving the engines running ({} enabled={enabled} helpers={states:?})",
@@ -314,7 +319,9 @@ pub(crate) fn stop_on_quit() {
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            warn!("engine quit: no runtime ({error}); unregistering the helpers without the graceful stop");
+            warn!(
+                "engine quit: no runtime ({error}); unregistering the helpers without the graceful stop"
+            );
             log_unregister(engine_helpers::disable());
             return;
         }
@@ -590,10 +597,12 @@ mod tests {
             ..fake(&["swift"])
         };
         run(stop_engines(&engine, comfyui_only().targets));
-        assert!(!engine
-            .calls()
-            .iter()
-            .any(|c| c == "omlx status" || c.starts_with("unload ")));
+        assert!(
+            !engine
+                .calls()
+                .iter()
+                .any(|c| c == "omlx status" || c.starts_with("unload "))
+        );
     }
     #[test]
     fn an_unreachable_comfyui_still_unregisters() {
@@ -705,9 +714,11 @@ mod tests {
         // a quit never waits on a streaming client: every unload carries force=1
         let seen = omlx.join().unwrap();
         assert_eq!(seen.len(), 3);
-        assert!(seen[1..]
-            .iter()
-            .all(|line| line.ends_with("/unload?force=1")));
+        assert!(
+            seen[1..]
+                .iter()
+                .all(|line| line.ends_with("/unload?force=1"))
+        );
     }
 
     #[test]
@@ -725,10 +736,12 @@ mod tests {
         run(async {
             assert!(engine.loaded_omlx_ids().await.is_err());
             assert!(engine.comfyui_queue().await.is_err());
-            assert!(engine
-                .comfyui_post("/free", serde_json::json!({}))
-                .await
-                .is_err());
+            assert!(
+                engine
+                    .comfyui_post("/free", serde_json::json!({}))
+                    .await
+                    .is_err()
+            );
         });
     }
 

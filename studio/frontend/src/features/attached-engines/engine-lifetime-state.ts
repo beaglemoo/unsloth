@@ -37,14 +37,22 @@ export function engineLifetimeOf(
 }
 
 /** The trade-off, shown under the control. Names the clients that care. */
-export function engineLifetimeNote(lifetime: EngineLifetime): string {
+export function engineLifetimeNote(lifetime: EngineLifetime, externalOmlx = false): string {
+  if (externalOmlx) {
+    return lifetime === "with_app"
+      ? "This setting applies only to Studio's optional ComfyUI helper. Independently managed oMLX and pi continue running when Unsloth quits."
+      : "This setting applies only to Studio's optional ComfyUI helper. Independently managed oMLX and pi are unaffected.";
+  }
   return lifetime === "with_app"
     ? "pi, Claude Code and OpenCode only get local models while Unsloth is open. On quit Unsloth unloads the oMLX models and takes the helper down; the next launch starts it again."
     : "pi, Claude Code and OpenCode keep their local models after Unsloth quits, at the cost of the engines holding memory and a login item until you turn them off.";
 }
 
 /** What the "Engines enabled" row says about the lifetime. */
-export function enginesEnabledDescription(lifetime: EngineLifetime): string {
+export function enginesEnabledDescription(lifetime: EngineLifetime, externalOmlx = false): string {
+  if (externalOmlx) {
+    return "Manage Studio's optional ComfyUI helper. oMLX is independently managed and remains outside this control.";
+  }
   return lifetime === "with_app"
     ? "Run the engines you turn on below as macOS login items while Unsloth is open. Each starts with Unsloth and stops when it quits."
     : "Run the engines you turn on below as macOS login items. Each keeps serving after Unsloth quits.";
@@ -69,6 +77,6 @@ export function engineLifetimeRow(
   return {
     value,
     options: ENGINE_LIFETIME_OPTIONS,
-    note: engineLifetimeNote(value),
+    note: engineLifetimeNote(value, status.external_omlx === true),
   };
 }

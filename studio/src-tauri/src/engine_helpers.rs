@@ -73,6 +73,8 @@ pub(crate) struct EngineHelpersStatus {
     engines_enabled: bool,
     /// `with_app` or `always`.
     engine_lifetime: crate::engine_lifetime::EngineLifetime,
+    /// oMLX is an independent service and its bundled helper is intentionally unused.
+    external_omlx: bool,
     /// `CLI_VERSION`.
     cli: u32,
 }
@@ -190,6 +192,7 @@ fn snapshot(error: Option<String>) -> EngineHelpersStatus {
         error,
         engines_enabled: master,
         engine_lifetime: settings.lifetime,
+        external_omlx: settings.external_omlx,
         cli: CLI_VERSION,
     }
 }
@@ -235,6 +238,7 @@ fn chosen_names() -> Vec<&'static str> {
     all_names()
         .into_iter()
         .filter(|name| crate::engine_lifetime::chosen(&settings, name))
+        .filter(|name| !(*name == "omlx" && settings.external_omlx))
         .collect()
 }
 
@@ -319,6 +323,12 @@ pub(crate) async fn engine_helper_set_enabled(
     enabled: bool,
 ) -> Result<EngineHelpersStatus, String> {
     plist_of(&name)?;
+    if name == "omlx" && crate::engine_lifetime::load().external_omlx {
+        return Err(
+            "oMLX is externally managed; change external_omlx before enabling its bundled helper"
+                .into(),
+        );
+    }
     crate::engine_lifetime::save_helper(&name, enabled)?;
     let settings = crate::engine_lifetime::load();
     let states = helper_states();
@@ -401,12 +411,12 @@ pub(crate) fn parse_cli_args(args: &[String]) -> CliParse {
         Some(other) => {
             return CliParse::Usage(format!(
                 "unknown command {other:?}; use status, register, unregister or restart"
-            ))
+            ));
         }
         None => {
             return CliParse::Usage(
                 "missing command; use status, register, unregister or restart".into(),
-            )
+            );
         }
     };
     let target = match args.get(2).map(String::as_str) {
@@ -416,7 +426,7 @@ pub(crate) fn parse_cli_args(args: &[String]) -> CliParse {
             None => {
                 return CliParse::Usage(format!(
                     "unknown target {name:?}; use omlx or comfyui, or leave it out for all"
-                ))
+                ));
             }
         },
     };
@@ -520,6 +530,15 @@ fn exit_code(status: &EngineHelpersStatus) -> i32 {
 }
 
 fn run_command(command: CliCommand, target: CliTarget) -> EngineHelpersStatus {
+    if matches!(target, Some("omlx"))
+        && matches!(command, CliCommand::Register | CliCommand::Restart)
+        && crate::engine_lifetime::load().external_omlx
+    {
+        return snapshot(Some(
+            "oMLX is externally managed; its bundled helper cannot be registered or restarted"
+                .into(),
+        ));
+    }
     match (command, target) {
         (CliCommand::Status, _) => snapshot(None),
         (CliCommand::Register, None) => enable(),
@@ -991,6 +1010,7 @@ mod tests {
             error: None,
             engines_enabled: true,
             engine_lifetime: crate::engine_lifetime::EngineLifetime::WithApp,
+            external_omlx: false,
             cli: CLI_VERSION,
         };
         assert_eq!(exit_code(&ok), 0);

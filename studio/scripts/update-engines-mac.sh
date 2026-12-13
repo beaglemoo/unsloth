@@ -39,7 +39,8 @@
 #
 # Environment: UNSLOTH_ENGINES_HOME (default ~/.unsloth/engines), OMLX_URL, COMFYUI_URL, ENGINE_PORTS,
 #   HELPER_APP, LAUNCHCTL, PGREP, BUILD_ENGINES (the build script), HEALTH_TIMEOUT (default 240 s),
-#   UNSLOTH_BUILD_COMFYUI (0: ignore ComfyUI), COMFYUI_CHECK (command run after a ComfyUI swap)
+#   UNSLOTH_BUILD_COMFYUI (0: ignore ComfyUI), UNSLOTH_EXTERNAL_OMLX (1: ignore independently
+#   managed oMLX), COMFYUI_CHECK (command run after a ComfyUI swap)
 set -euo pipefail
 
 DRY=0 YES=0 FORCE=0
@@ -57,8 +58,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINES_HOME="${UNSLOTH_ENGINES_HOME:-$HOME/.unsloth/engines}"
 BUILD_ENGINES="${BUILD_ENGINES:-$SCRIPT_DIR/build-engines-mac.sh}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-240}"
-VENVS=(omlx)
-[ "${UNSLOTH_BUILD_COMFYUI:-1}" = 0 ] || VENVS+=(comfyui)
+VENVS=()
 
 log() { printf '[engines-update] %s\n' "$*"; }
 warn() { printf '[engines-update] warning: %s\n' "$*" >&2; }
@@ -75,6 +75,11 @@ run() {
 command -v python3 >/dev/null || die "python3 not found"
 # shellcheck source=engines-lib.sh
 . "$SCRIPT_DIR/engines-lib.sh"
+
+EXTERNAL_OMLX="${UNSLOTH_EXTERNAL_OMLX:-$(external_omlx)}"
+export UNSLOTH_EXTERNAL_OMLX="$EXTERNAL_OMLX"
+[ "$EXTERNAL_OMLX" = 1 ] || VENVS+=(omlx)
+[ "${UNSLOTH_BUILD_COMFYUI:-1}" = 0 ] || VENVS+=(comfyui)
 
 # pre | stopped | swapping: how far the run got, for the EXIT handler.
 STAGE=pre

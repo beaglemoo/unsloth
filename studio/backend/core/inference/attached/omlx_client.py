@@ -16,6 +16,7 @@ from urllib.parse import quote
 import httpx
 
 from core.inference.attached import AttachedEngineBusy, AttachedEngineError
+from core.inference.attached import desktop_settings
 from loggers import get_logger
 
 logger = get_logger(__name__)
@@ -65,6 +66,7 @@ class OmlxStatus:
     models: tuple[OmlxModel, ...] = ()
     memory_bytes: int = 0
     ceiling_bytes: int = 0
+    protected_idle_unload: bool = False
     error: Optional[str] = None
 
 
@@ -165,6 +167,7 @@ class OmlxClient:
             models = models,
             memory_bytes = _int(body.get("current_model_memory")),
             ceiling_bytes = _int(body.get("final_ceiling")),
+            protected_idle_unload = response.headers.get("X-OMLX-Idle-Unload") == "1",
         )
 
     async def _ttl_sources(self) -> tuple[Optional[int], dict[str, Optional[int]]]:
@@ -293,6 +296,10 @@ class OmlxClient:
         await self._post(f"/admin/api/models/{quote(dir_id, safe = '')}/load", _LOAD_TIMEOUT)
 
     async def unload(self, model_id: str) -> None:
+        if desktop_settings.external_omlx():
+            status = await self.status()
+            if not status.reachable or not status.protected_idle_unload:
+                raise AttachedEngineError("External oMLX does not advertise protected idle unload.")
         await self._post(f"/v1/models/{quote(model_id, safe = '')}/unload", _UNLOAD_TIMEOUT)
 
     async def unload_all(self, *, timeout_s: float = 10.0) -> list[str]:

@@ -12,8 +12,8 @@
 //! (`comfyui-idle.json`), because the backend's own status API needs the owner's token.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use log::{info, warn};
@@ -660,7 +660,7 @@ async fn fetch_omlx(urls: &EngineUrls) -> OmlxStatus {
             return OmlxStatus {
                 failure: read_failure("omlx"),
                 ..OmlxStatus::default()
-            }
+            };
         }
     };
     // The idle TTL lives in the admin API, so it is only asked for when a timer could show.
@@ -783,6 +783,22 @@ async fn load_model(urls: &EngineUrls, dir: &str) -> Result<(), String> {
 }
 
 async fn unload_model(urls: &EngineUrls, dir: &str) -> Result<(), String> {
+    if crate::engine_lifetime::load().external_omlx {
+        let client = loopback_http::client(STATUS_TIMEOUT).map_err(|e| e.to_string())?;
+        let response = client
+            .get(format!("{}/v1/models/status", urls.omlx))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if response
+            .headers()
+            .get("X-OMLX-Idle-Unload")
+            .and_then(|v| v.to_str().ok())
+            != Some("1")
+        {
+            return Err("external oMLX does not advertise protected idle unload".into());
+        }
+    }
     let path = format!("/v1/models/{}/unload", encode_segment(dir));
     post(&urls.omlx, &path, UNLOAD_TIMEOUT).await
 }
@@ -1399,7 +1415,10 @@ mod tests {
             parse_idle_marker(r#"{"free_at": 1700000300.5}"#),
             Some(1_700_000_300.5)
         );
-        assert_eq!(parse_idle_marker(r#"{"free_at": 1700000300}"#), Some(1_700_000_300.0));
+        assert_eq!(
+            parse_idle_marker(r#"{"free_at": 1700000300}"#),
+            Some(1_700_000_300.0)
+        );
         for bad in [
             "",
             "not json",
