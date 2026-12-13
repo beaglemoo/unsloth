@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "update-fork.sh"
-BRANCH = "feat/omlx-ds4-engines"
+BRANCH = "feat/external-omlx"
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="bash script")
 
@@ -187,7 +187,7 @@ def test_the_wrong_branch_is_refused(e):
     git(e.work, "checkout", "-q", "-b", "chore/other")
     r = e.run("--check")
     assert r.returncode == 1
-    assert "not 'feat/omlx-ds4-engines'" in out(r)
+    assert "not 'feat/external-omlx'" in out(r)
 
 
 def test_a_detached_head_is_refused(e):
