@@ -151,7 +151,14 @@ log "rollback target if anything below fails: git -C $REPO reset --hard $head_sh
 if [ "$STATE" = behind ]; then
   run git -C "$REPO" merge --ff-only --quiet "$remote_ref"
 fi
-run git -C "$REPO" submodule update --init --recursive
+# Keep the retired oMLX checkout intact for rollback. A Studio update
+# must also work when the experimental engine fork is unavailable.
+. "$SCRIPT_DIR/engines-lib.sh"
+if [ "$(external_omlx)" = 1 ]; then
+  run git -C "$REPO" -c submodule.studio/engines/omlx.update=none submodule update --init --recursive
+else
+  run git -C "$REPO" submodule update --init --recursive
+fi
 
 # ---------------------------------------------------------------------------------------------
 # 5-7. build, install, engines

@@ -323,7 +323,8 @@ def test_a_failing_install_does_not_swap_the_engines(e):
     assert e.calls() == ["build-fork-mac.sh ", "build-fork-mac.sh --install"]
 
 
-def test_the_submodules_are_updated_to_the_pinned_commits(tmp_path):
+@pytest.mark.parametrize("external", [False, True])
+def test_the_submodules_are_updated_to_the_pinned_commits(tmp_path, external):
     e = Env(tmp_path)
     bare, work, pinned = {}, {}, {}
     for name in ("omlx", "comfyui"):
@@ -341,10 +342,18 @@ def test_the_submodules_are_updated_to_the_pinned_commits(tmp_path):
     for name in ("omlx", "comfyui"):
         commit(work[name], "later.txt")
         git(work[name], "push", "-q", str(bare[name]), "HEAD:main")
+    if external:
+        desktop = tmp_path / ".unsloth/engines/desktop.json"
+        desktop.parent.mkdir(parents=True)
+        desktop.write_text('{"external_omlx": true}')
+        bare["omlx"].rename(tmp_path / "offline.git")
     r = e.run("--yes")
     assert r.returncode == 0, out(r)
     for name in ("omlx", "comfyui"):
         checkout = e.work / "studio/engines" / name
+        if name == "omlx" and external:
+            assert not (checkout / ".git").exists()
+            continue
         assert git(checkout, "rev-parse", "HEAD").stdout.strip() == pinned[name]
         assert (checkout / "engine.txt").exists()
         assert not (checkout / "later.txt").exists()
