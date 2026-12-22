@@ -1,0 +1,35 @@
+--- a/comfy_extras/nodes_mesh_postprocess.py
++++ b/comfy_extras/nodes_mesh_postprocess.py
+@@ -671,4 +671,6 @@
+ 
+     dev = comfy.model_management.get_torch_device()
++    if dev.type == "mps":  # avoid unbounded Metal graph caching for variable-size BVH traversals
++        dev = torch.device("cpu")
+     rv = ref_v.detach().to(dev).float()
+     rf = ref_f.detach().to(device=dev, dtype=torch.int32)
+@@ -865,4 +867,6 @@
+     on small ones."""
+     dev = comfy.model_management.get_torch_device()
++    if dev.type == "mps":  # avoid unbounded Metal graph caching for variable-size BVH traversals
++        dev = torch.device("cpu")
+     H = W = int(resolution)
+     S = int(num_samples)
+@@ -874,4 +878,5 @@
+         ray_chunk = int(min(1 << 22, max(1 << 20, (free * 0.25) / (num_samples * 4 + 200))))
+     face_idx, bary_uv, mask = _rasterize_uv_barycentric(low_f_np, low_uv_np, resolution)
++    face_idx, bary_uv, mask = face_idx.to(dev), bary_uv.to(dev), mask.to(dev)
+     if not mask.any():
+         return np.ones((H, W, 3), dtype=np.float32)
+@@ -1180,4 +1185,6 @@
+     closest-point. Returns [H,W,3] in [0,1]."""
+     dev = comfy.model_management.get_torch_device()
++    if dev.type == "mps":  # avoid unbounded Metal graph caching for variable-size BVH traversals
++        dev = torch.device("cpu")
+     H = W = int(resolution)
+     flat = np.array([0.5, 0.5, 1.0], dtype=np.float32)
+@@ -1185,4 +1192,5 @@
+     # One rasterization, then interpolate position/normal/tangent/handedness by indexing it.
+     face_idx, bary_uv, mask = _rasterize_uv_barycentric(low_f_np, low_uv_np, resolution)
++    face_idx, bary_uv, mask = face_idx.to(dev), bary_uv.to(dev), mask.to(dev)
+     if not mask.any():
+         return np.tile(flat, (H, W, 1))
