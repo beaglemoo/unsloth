@@ -1,0 +1,173 @@
++# Optional native oMLX coordination for direct ComfyUI jobs.
+# Set UNSLOTH_OMLX_GUARD=1 only from the Studio-managed loopback launcher.
+# The guard rejects active, waiting, loading, unreachable, or malformed oMLX state.
+
+diff --git a/comfy/omlx_guard.py b/comfy/omlx_guard.py
+new file mode 100644
+index 0000000..216a949
+--- /dev/null
++++ b/comfy/omlx_guard.py
+@@ -0,0 +1,115 @@
++"""Optional admission control for ComfyUI jobs sharing memory with native oMLX."""
++
++import asyncio
++import gc
++import json
++import logging
++import os
++import threading
++import time
++import urllib.error
++import urllib.parse
++import urllib.request
++
++
++_ENABLED = "UNSLOTH_OMLX_GUARD"
++_TIMEOUT = 2.0
++_RELEASE_TIMEOUT = 10.0
++_lock = threading.Lock()
++
++
++class OmlxGuardError(RuntimeError):
++    pass
++
++
++def enabled():
++    return os.environ.get(_ENABLED) == "1"
++
++
++def _base_url():
++    return "http://127.0.0.1:8843"
++
++
++def _json(method, path):
++    request = urllib.request.Request(_base_url() + path, method=method)
++    try:
++        with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
++            if response.status < 200 or response.status >= 300:
++                raise OmlxGuardError(f"oMLX returned HTTP {response.status} for {path}")
++            return json.load(response)
++    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, ValueError) as exc:
++        raise OmlxGuardError(f"Cannot verify oMLX before ComfyUI work ({type(exc).__name__}).") from exc
++
++
++def _idle_status():
++    stats = _json("GET", "/admin/api/stats")
++    status = _json("GET", "/v1/models/status")
++    active = stats.get("active_models") if isinstance(stats, dict) else None
++    models = status.get("models") if isinstance(status, dict) else None
++    if not isinstance(active, dict) or not isinstance(models, list):
++        raise OmlxGuardError("Cannot verify oMLX before ComfyUI work (unexpected status).")
++    totals = (active.get("total_active_requests"), active.get("total_waiting_requests"))
++    if any(isinstance(value, bool) or not isinstance(value, int) for value in totals):
++        raise OmlxGuardError("Cannot verify oMLX before ComfyUI work (ambiguous request state).")
++    if any(totals):
++        raise OmlxGuardError("oMLX has active or waiting requests. Finish them before starting ComfyUI.")
++    for model in models:
++        if not isinstance(model, dict) or not isinstance(model.get("is_loading"), bool):
++            raise OmlxGuardError("Cannot verify oMLX before ComfyUI work (ambiguous model state).")
++        if model["is_loading"]:
++            raise OmlxGuardError("oMLX is loading a model. Retry ComfyUI after it finishes.")
++    return models
++
++
++def _unload_idle_models():
++    models = _idle_status()
++    targets = []
++    for model in models:
++        if model.get("loaded") is True:
++            model_id = model.get("id")
++            if not isinstance(model_id, str) or not model_id:
++                raise OmlxGuardError("Cannot unload oMLX model with an ambiguous id.")
++            targets.append(model_id)
++        elif not isinstance(model.get("loaded"), bool):
++            raise OmlxGuardError("Cannot verify oMLX residency before ComfyUI work.")
++    for model_id in targets:
++        current = _idle_status()
++        resident = {model["id"] for model in current if model.get("loaded") is True}
++        new_residents = resident.difference(targets)
++        if new_residents:
++            raise OmlxGuardError("oMLX loaded a new model while admitting ComfyUI work.")
++        if model_id in resident:
++            _json("POST", "/v1/models/" + urllib.parse.quote(model_id, safe="") + "/unload")
++    deadline = time.monotonic() + _RELEASE_TIMEOUT
++    while targets:
++        models = _idle_status()
++        resident = {model["id"] for model in models if model.get("loaded") is True}
++        if resident.difference(targets):
++            raise OmlxGuardError("oMLX loaded a new model while admitting ComfyUI work.")
++        if not resident.intersection(targets):
++            return
++        if time.monotonic() >= deadline:
++            raise OmlxGuardError("oMLX weights are still resident after the unload request.")
++        time.sleep(0.2)
++
++
++def _admit():
++    with _lock:
++        _unload_idle_models()
++
++
++async def admit():
++    if enabled():
++        await asyncio.to_thread(_admit)
++
++
++def release_comfy_memory():
++    """Drop ComfyUI's idle model allocations after the final guarded job."""
++    if not enabled():
++        return
++    import comfy.model_management
++
++    comfy.model_management.unload_all_models()
++    gc.collect()
++    comfy.model_management.soft_empty_cache(force=True)
++    logging.info("Released ComfyUI models after guarded job")
+diff --git a/main.py b/main.py
+index d2a91ef..52d790a 100644
+--- a/main.py
++++ b/main.py
+@@ -267,6 +267,7 @@ if 'torch' in sys.modules:
+ 
+ 
+ import comfy.utils
++import comfy.omlx_guard
+ 
+ import execution
+ import server
+@@ -386,10 +387,33 @@ async def prompt_worker_loop(q, server_instance, asset_manager, e):
+         for k in sensitive:
+             extra_data[k] = sensitive[k]
+ 
++        remove_sensitive = lambda prompt: prompt[:5] + prompt[6:]
++
+         try:
++            try:
++                await comfy.omlx_guard.admit()
++            except comfy.omlx_guard.OmlxGuardError as exc:
++                message = str(exc)
++                logging.warning("Rejected ComfyUI job while sharing memory with oMLX: %s", message)
++                error = {
++                    "prompt_id": prompt_id,
++                    "exception_type": type(exc).__name__,
++                    "exception_message": message,
++                }
++                if q.get_tasks_remaining() == 1:
++                    comfy.omlx_guard.release_comfy_memory()
++                q.task_done(item_id, {}, status=execution.PromptQueue.ExecutionStatus(
++                    status_str='error', completed=False, messages=[["execution_error", error]]),
++                    process_item=remove_sensitive)
++                if q.get_tasks_remaining() == 0:
++                    asset_manager.resume_background_scan()
++                if extra_data.get("client_id") is not None:
++                    server_instance.send_sync("execution_error", error, extra_data["client_id"])
++                return
+             run = await e.execute_async(item[2], prompt_id, extra_data, item[4])
+ 
+-            remove_sensitive = lambda prompt: prompt[:5] + prompt[6:]
++            if q.get_tasks_remaining() == 1:
++                comfy.omlx_guard.release_comfy_memory()
+             q.task_done(item_id,
+                         run.history_result,
+                         status=execution.PromptQueue.ExecutionStatus(
+
