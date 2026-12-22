@@ -1,0 +1,13 @@
+--- a/comfy_extras/nodes_mesh_postprocess.py
++++ b/comfy_extras/nodes_mesh_postprocess.py
+@@ -2849,6 +2849,9 @@
+         fill = float(sign_mode.get("fill", 20.0))
+ 
+-        # ComfyUI passes meshes on CPU (remesh far faster on GPU); compute on device, return on original.
++        # Metal can silently distort large Pixal3D meshes during remeshing.
++        # Keep geometry on CPU here, as in decimation and UV charting.
+         compute_device = comfy.model_management.get_torch_device()
++        if compute_device.type == "mps":
++            compute_device = torch.device("cpu")
+         memory_required = max(resolution ** 3 * 64, _mesh_face_count(mesh) * 512)
+         _prepare_gpu_mesh_processing(compute_device, memory_required)
