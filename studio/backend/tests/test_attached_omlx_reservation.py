@@ -398,10 +398,11 @@ def credentials(monkeypatch, studio):
 
 
 async def until(predicate, timeout = 5.0):
-    deadline = asyncio.get_running_loop().time() + timeout
-    while not predicate():
-        assert asyncio.get_running_loop().time() < deadline, "timed out"
-        await asyncio.sleep(0.005)
+    async def poll():
+        while not predicate():
+            await asyncio.sleep(0.005)
+
+    await asyncio.wait_for(poll(), timeout = timeout)
 
 
 def test_chat_proxy_holds_the_claim_across_a_delayed_dispatch_and_releases_on_failure(credentials):
