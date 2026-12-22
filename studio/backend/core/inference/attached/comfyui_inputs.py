@@ -153,7 +153,10 @@ def temp_inputs_dir() -> Optional[Path]:
     (found like ``comfyui_jobs.configured_model_dirs`` does), default ``<engines home>/comfyui-data``
     (``~/.unsloth/engines/comfyui-data``; ``UNSLOTH_ENGINES_HOME`` moves it, as it moves the launcher's)."""
     try:
-        import tomllib
+        try:
+            import tomllib  # novermin -- Python 3.11; guarded fallback below
+        except ImportError:
+            import tomli as tomllib  # type: ignore[no-redef]
 
         from core.inference.attached.failures import engines_home
 

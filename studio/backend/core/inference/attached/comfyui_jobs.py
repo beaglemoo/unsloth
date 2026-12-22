@@ -146,7 +146,10 @@ def _estimate_eta(total_steps: int, step: int, first_step_at: float, now: float)
 def configured_model_dirs() -> list[str]:
     """``[comfyui] model_dirs`` from engines.toml, for the missing-model message (best effort)."""
     try:
-        import tomllib
+        try:
+            import tomllib  # novermin -- Python 3.11; guarded fallback below
+        except ImportError:
+            import tomli as tomllib  # type: ignore[no-redef]
 
         from core.inference.attached.failures import engines_home
 
