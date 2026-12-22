@@ -486,7 +486,7 @@ class TestWrappers:
 def test_comfyui_launch_is_executable_and_runs_the_launcher_with_the_comfyui_venv(home):
     wrapper = ENGINES / "comfyui-launch"
     assert wrapper.stat().st_mode & stat.S_IXUSR
-    text = wrapper.read_text()
+    text = wrapper.read_text(encoding = "utf-8")
     assert 'PY="$ENGINES_HOME/comfyui/bin/python"' in text
     assert 'exec "$PY" "$HERE/engines_launch.py" comfyui "$@"' in text
     assert "comfyui.log" in text
@@ -499,7 +499,7 @@ def test_comfyui_launch_is_executable_and_runs_the_launcher_with_the_comfyui_ven
 
 
 def test_build_engines_stages_the_common_helper():
-    text = (SCRIPTS / "build-engines-mac.sh").read_text()
+    text = (SCRIPTS / "build-engines-mac.sh").read_text(encoding = "utf-8")
     assert "engines-common.sh" in text
 
 
@@ -522,7 +522,7 @@ def make_app(path: Path, marker="x", cli=None):
     binary = path / "Contents" / "MacOS" / "unsloth-studio"
     binary.parent.mkdir()
     if cli == "cli":
-        binary.write_text((FAKES / "fake-unsloth-studio").read_text().replace("__FAKES__", str(FAKES)))
+        binary.write_text((FAKES / "fake-unsloth-studio").read_text(encoding = "utf-8").replace("__FAKES__", str(FAKES)), encoding = "utf-8")
     else:
         binary.write_text('#!/bin/bash\necho gui-started >>"${FAKE_LC:-/dev/null}"\n')
     binary.chmod(0o755)
@@ -1921,7 +1921,7 @@ def test_the_live_omlx_venv_is_never_revalidated(home):
     callers = [
         f"{p.name}:{n}"
         for p in SCRIPTS.glob("*.sh")
-        for n, line in enumerate(p.read_text().splitlines(), 1)
+        for n, line in enumerate(p.read_text(encoding = "utf-8").splitlines(), 1)
         if "validate_omlx" in line and not line.lstrip().startswith("#") and "validate_omlx()" not in line
     ]
     assert len(callers) == 1 and callers[0].startswith("build-engines-mac.sh"), callers
@@ -1983,7 +1983,7 @@ def test_rollback_names_accept_comfyui_on_the_command_line(home):
 # --- engines.toml migration ---------------------------------------------------------------------
 
 def code_lines(path: Path) -> str:
-    return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
+    return "\n".join(line for line in path.read_text(encoding = "utf-8").splitlines() if not line.lstrip().startswith("#"))
 
 
 def test_install_and_update_restart_the_helpers_only_through_the_shared_functions():
@@ -2209,7 +2209,7 @@ def test_the_install_waits_up_to_the_quit_wait_for_the_app_and_never_forces_it(t
         assert result.returncode != 0 and "did not quit within 2 s" in result.stderr, result.stdout + result.stderr
         assert "osascript -e" in result.stdout
         # the default is long enough for a with_app quit (45 s of engines, then the backend)
-        assert 'QUIT_WAIT:-120' in FORK.read_text()
+        assert 'QUIT_WAIT:-120' in FORK.read_text(encoding = "utf-8")
     finally:
         rig.close()
 
@@ -2273,7 +2273,7 @@ def config_migrate(home, text):
 
 def test_generated_config_has_omlx_and_comfyui():
     import tomllib
-    config = tomllib.loads((ENGINES / "engines.default.toml").read_text())
+    config = tomllib.loads((ENGINES / "engines.default.toml").read_text(encoding = "utf-8"))
     assert set(config) == {"omlx", "comfyui"}
     assert "OMLX_PEER_EVICT_URLS" not in config["omlx"]["env"]
     for retired in ("OMLX_NAX", "OMLX_QWEN35_SPARSE_BOUNDARIES", "OMLX_QWEN35_QMM_NAX_VARIANT"):
@@ -2289,10 +2289,10 @@ def test_generated_config_has_omlx_and_comfyui():
     }
     assert comfy["model_dirs"] == ["~/Models/comfyui"]
     # the migration copies from "# ComfyUI (bundled helper" to the end of the file
-    assert (ENGINES / "engines.default.toml").read_text().count("# ComfyUI (bundled helper") == 1
+    assert (ENGINES / "engines.default.toml").read_text(encoding = "utf-8").count("# ComfyUI (bundled helper") == 1
 
 
-DEFAULT_TEXT = (ENGINES / "engines.default.toml").read_text()
+DEFAULT_TEXT = (ENGINES / "engines.default.toml").read_text(encoding = "utf-8")
 COMFYUI_BLOCK = DEFAULT_TEXT[DEFAULT_TEXT.index("# ComfyUI (bundled helper"):]
 
 
@@ -2525,7 +2525,7 @@ def test_staging_removes_previous_engine_resources(home):
 
 
 def test_install_unregisters_using_old_bundle_before_swap():
-    text = (SCRIPTS / "build-fork-mac.sh").read_text()
+    text = (SCRIPTS / "build-fork-mac.sh").read_text(encoding = "utf-8")
     stop = text.index('HELPER_APP="$INSTALLED_APP" helpers_stop')
     swap = text.index('run mv "$INSTALLED_APP" "$APP_PREV"')
     assert stop < swap
@@ -2568,7 +2568,7 @@ def test_update_stops_on_a_model_busy_unload_without_forcing_it(rig):
 
 
 def test_the_quiesce_unload_never_passes_force():
-    text = (SCRIPTS / "engines-lib.sh").read_text()
+    text = (SCRIPTS / "engines-lib.sh").read_text(encoding = "utf-8")
     assert "force=1" not in text.replace('Never "?force=1"', "")
 
 

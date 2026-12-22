@@ -246,7 +246,7 @@ def test_turbo_loras_chain_into_sampler_custom():
     assert resolved["loras"] == ["u0.safetensors:0.5", "u1.safetensors:0.7"]
 
 
-GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "comfyui_t2i_build_golden.json").read_text())
+GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "comfyui_t2i_build_golden.json").read_text(encoding = "utf-8"))
 
 
 @pytest.mark.parametrize("template_id", ["qwen-image-2.1-t2i", "qwen-image-2.1-t2i-uncensored"])

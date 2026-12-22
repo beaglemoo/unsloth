@@ -467,7 +467,7 @@ def test_prepare_rejects_unknown_provider(client):
 
 
 def test_router_is_mounted_before_the_generic_engines_router():
-    source = (_BACKEND / "main.py").read_text()
+    source = (_BACKEND / "main.py").read_text(encoding = "utf-8")
     attached = source.index("attached_engines_router, prefix")
     generic = source.index('app.include_router(engines_router, prefix = "/api/engines"')
     assert attached < generic

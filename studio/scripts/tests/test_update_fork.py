@@ -372,7 +372,7 @@ def test_the_upstream_remote_is_never_contacted(e):
 
 
 def test_the_script_never_names_upstream_or_pypi_in_a_command():
-    text = SCRIPT.read_text()
+    text = SCRIPT.read_text(encoding = "utf-8")
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     assert "fetch --all" not in code
     assert "pip install" not in code
