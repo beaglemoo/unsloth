@@ -44,9 +44,13 @@ def test_the_guard_runs_before_any_flag_is_parsed_or_anything_is_downloaded():
 SETUP_SH = INSTALL_SH.parent / "studio" / "setup.sh"
 
 
-def test_setup_sh_without_local_is_refused(tmp_path):
+@pytest.mark.parametrize("tauri", ["0", "1"])
+def test_setup_sh_without_local_is_refused(tmp_path, tauri):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("UNSLOTH_FORK", "STUDIO_LOCAL"))}
     env["HOME"] = str(tmp_path)
+    env["UNSLOTH_TAURI_MODE"] = tauri
+    env["UNSLOTH_TAURI_UPDATE"] = "0"
+    env["_FRONTEND_BG_PID"] = "not-a-child"
     result = subprocess.run(
         ["bash", str(SETUP_SH)],
         capture_output = True,
@@ -57,6 +61,8 @@ def test_setup_sh_without_local_is_refused(tmp_path):
     )
     assert result.returncode == 1
     assert "disabled in the beaglemoo fork" in result.stderr
+    assert "command not found" not in result.stderr
+    assert ("[TAURI:ERROR]" in result.stdout) == (tauri == "1")
     assert list(tmp_path.iterdir()) == []
 
 

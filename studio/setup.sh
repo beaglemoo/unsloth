@@ -58,6 +58,8 @@ if [ "$#" -gt 0 ]; then
     done
 fi
 
+# Never inherit a background PID from the caller, including on early refusal.
+_FRONTEND_BG_PID=""
 setup_fail() {
     local exit_code=$1
     shift
@@ -159,7 +161,6 @@ _remove_agent_instruction_files() {
 }
 
 # Frontend build overlapped with the Python and llama.cpp steps (#8818).
-_FRONTEND_BG_PID=""
 _FRONTEND_BG_LOG=""
 # Build state, not a source input, so the CI dist cache key rightly leaves it out.
 _FRONTEND_BUILD_MARK="$SCRIPT_DIR/frontend/.unsloth-build.local"
