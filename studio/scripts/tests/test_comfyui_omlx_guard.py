@@ -4,9 +4,9 @@
 
 from __future__ import annotations
 
-import importlib
+import importlib.util
+import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -19,12 +19,14 @@ PATCH = STUDIO / "engines" / "comfyui-patches" / "0002-native-omlx-memory-guard.
 
 @pytest.fixture
 def guard(tmp_path, monkeypatch):
-    subprocess.run(["git", "-C", str(COMFYUI), "archive", "v0.49.0"], check=True, stdout=(tmp_path / "src.tar").open("wb"))
-    subprocess.run(["tar", "-xf", str(tmp_path / "src.tar"), "-C", str(tmp_path)], check=True)
+    shutil.copy(COMFYUI / "main.py", tmp_path)
+    (tmp_path / "comfy").mkdir()
     subprocess.run(["patch", "-p1", "-F0", "-N", "-s", "--no-backup-if-mismatch", "-i", str(PATCH)], cwd=tmp_path, check=True)
-    monkeypatch.syspath_prepend(str(tmp_path))
-    sys.modules.pop("comfy.omlx_guard", None)
-    return importlib.import_module("comfy.omlx_guard")
+    compile((tmp_path / "main.py").read_text(), "main.py", "exec")
+    spec = importlib.util.spec_from_file_location("guard", tmp_path / "comfy/omlx_guard.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_patch_applies_and_rejects_active_omlx(guard, monkeypatch):
@@ -52,3 +54,32 @@ def test_guard_unloads_only_after_idle_preflight(guard, monkeypatch):
     monkeypatch.setattr(guard, "_json", fake_json)
     guard._admit()
     assert calls[4] == ("POST", "/v1/models/qwen/unload")
+
+
+@pytest.mark.parametrize("row", [
+    {"id": "x", "is_loading": True, "loaded": False},
+    {"id": "x", "is_loading": False, "loaded": True, "pinned": True},
+    {"id": "x", "is_loading": False, "loaded": "false"},
+    {"is_loading": False, "loaded": True},
+])
+def test_unsafe_state_never_unloads(guard, monkeypatch, row):
+    def respond(method, path):
+        assert method == "GET"
+        if path.endswith("stats"):
+            return {"active_models": {"total_active_requests": 0, "total_waiting_requests": 0}}
+        return {"models": [row]}
+    monkeypatch.setattr(guard, "_json", respond)
+    with pytest.raises(guard.OmlxGuardError):
+        guard._admit()
+
+
+def test_request_arriving_before_unload(guard, monkeypatch):
+    replies = iter([
+        {"active_models": {"total_active_requests": 0, "total_waiting_requests": 0}},
+        {"models": [{"id": "x", "loaded": True, "is_loading": False}]},
+        {"active_models": {"total_active_requests": 0, "total_waiting_requests": 1}},
+        {"models": [{"id": "x", "loaded": True, "is_loading": False}]},
+    ])
+    monkeypatch.setattr(guard, "_json", lambda method, path: next(replies))
+    with pytest.raises(guard.OmlxGuardError, match="waiting"):
+        guard._admit()
