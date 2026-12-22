@@ -49,5 +49,10 @@ if __name__ == "__main__":
     ]:
         path = args.templates / f"3d_pixal3d_{source}.json"
         workflow = preset(json.loads(path.read_text()), multi)
-        with (args.destination / f"Pixal3D - {name} (Mac).json").open("x") as out:
+        target = args.destination / f"Pixal3D - {name} (Mac).json"
+        if target.exists():
+            if json.loads(target.read_text()) == workflow:
+                continue
+            raise SystemExit(f"Keeping existing changes in {target}. Choose a new destination to regenerate.")
+        with target.open("x") as out:
             json.dump(workflow, out, indent=2)
