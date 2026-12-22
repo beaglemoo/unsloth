@@ -352,8 +352,11 @@ jobs:
           # bitsandbytes: hard import in unsloth/models/_utils.py; recent versions import on CPU.
           uv pip install --system 'bitsandbytes>=0.45'
           # zoo from git main (needed by the conftest preload), with deps so triton is installed.
+          # This job installs the checkout with --no-deps, so resolve Zoo with
+          # the fork's TRL window. Core separately tests the latest TRL.
+          trl_spec="$(grep -m1 '^trl>=' studio/backend/requirements/no-torch-runtime.txt)"
           for attempt in 1 2 3; do
-            if uv pip install --system "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"; then
+            if uv pip install --system "$trl_spec" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"; then
               break
             fi
             [ "$attempt" -eq 3 ] && { echo "::error::unsloth_zoo install failed after 3 attempts"; exit 1; }
