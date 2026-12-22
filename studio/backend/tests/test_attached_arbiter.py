@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Shared-memory admission requires only the attached oMLX engine."""
+
 from __future__ import annotations
 
 import asyncio
@@ -87,10 +88,13 @@ def test_busy_omlx_blocks_local_work_with_a_clear_detail(admission, monkeypatch,
     assert not result.acted
 
 
-@pytest.mark.parametrize("config,skip", [
-    (DEFAULT_CONFIG, "disabled"),
-    (replace(DEFAULT_CONFIG, enabled = True, arbitrate_local_loads = False), "arbitration_off"),
-])
+@pytest.mark.parametrize(
+    "config,skip",
+    [
+        (DEFAULT_CONFIG, "disabled"),
+        (replace(DEFAULT_CONFIG, enabled = True, arbitrate_local_loads = False), "arbitration_off"),
+    ],
+)
 def test_disabled_arbitration_never_contacts_engine(admission, monkeypatch, config, skip):
     monkeypatch.setattr(arbiter, "get_config", lambda: config)
     result = asyncio.run(arbiter.free_for_local("local_load"))
@@ -183,10 +187,16 @@ def test_local_memory_probe_covers_loaded_loading_and_managed_engines(monkeypatc
     from types import SimpleNamespace as NS
     import core.inference.llama_cpp as llama_mod
 
-    def probe(llama_active = False, load = False, **backend):
+    def probe(
+        llama_active = False,
+        load = False,
+        **backend,
+    ):
         monkeypatch.setattr(inf_mod, "get_llama_cpp_backend", lambda: NS(is_active = llama_active))
         monkeypatch.setattr(llama_mod, "chat_load_active", lambda: load)
-        monkeypatch.setattr(inf_mod, "_peek_inference_backend", lambda: NS(**backend) if backend else None)
+        monkeypatch.setattr(
+            inf_mod, "_peek_inference_backend", lambda: NS(**backend) if backend else None
+        )
         return inf_mod._attached_local_memory_active()
 
     assert not probe()
@@ -197,9 +207,13 @@ def test_local_memory_probe_covers_loaded_loading_and_managed_engines(monkeypatc
     assert probe(_managed_engine = object())
 
 
-def _extra_slot(*, active_model = None, llama_active = False, loading_models = ()):
+def _extra_slot(
+    *,
+    active_model = None,
+    llama_active = False,
+    loading_models = (),
+):
     from types import SimpleNamespace as NS
-
     return NS(
         llama = NS(is_active = llama_active),
         orchestrator = NS(active_model_name = active_model, loading_models = loading_models),
@@ -236,7 +250,6 @@ def _extra_slot_states():
 
 def test_idle_primary_and_no_slots_leaves_omlx_open(admission, idle_primary):
     import routes.inference as inf_mod
-
     assert not inf_mod._attached_local_memory_active()
     asyncio.run(arbiter.before_omlx_use()).require_clear()
 
@@ -275,7 +288,9 @@ def test_primary_residency_is_read_from_the_primary_not_the_routed_slot(admissio
     primary = NS(is_active = True)
     routed = NS(is_active = False)
     monkeypatch.setattr(
-        inf_mod, "get_llama_cpp_backend", lambda: routed if routed_slot.get() is not None else primary
+        inf_mod,
+        "get_llama_cpp_backend",
+        lambda: routed if routed_slot.get() is not None else primary,
     )
     monkeypatch.setattr(llama_mod, "chat_load_active", lambda: False)
     monkeypatch.setattr(inf_mod, "_peek_inference_backend", lambda: None)
@@ -321,7 +336,10 @@ def test_thread_admission_timeout_before_future_exists_is_not_unbound(admission,
     monkeypatch.setattr(arbiter.asyncio, "run_coroutine_threadsafe", raising)
     result = arbiter.free_for_local_from_thread("training", asyncio.new_event_loop())
     assert result.skipped == "error"
-    assert "UnboundLocalError" not in result.error and "referenced before assignment" not in result.error
+    assert (
+        "UnboundLocalError" not in result.error
+        and "referenced before assignment" not in result.error
+    )
     assert result.error.startswith("Shared-memory admission failed")
 
 

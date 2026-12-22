@@ -5,6 +5,7 @@ It starts from ``POST /diffusion/start``, not ``start_training``, so ``_free_vra
 stayed loaded beside the trainer, and oMLX could be used while it ran because ``arbiter._training_active`` read only
 the LLM trainer.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -50,7 +51,9 @@ def order(client, monkeypatch):  # noqa: F811
     return seen
 
 
-def test_a_diffusion_training_start_is_admitted_as_training_after_it_reserves_and_before_it_frees(client, order):
+def test_a_diffusion_training_start_is_admitted_as_training_after_it_reserves_and_before_it_frees(
+    client, order
+):
     response = client.post(START, json = _BODY)
     assert response.status_code == 200, response.text
     assert [entry[0] for entry in order] == ["admit", "free"]
@@ -140,7 +143,9 @@ def studio(monkeypatch):
     import core.training.diffusion_training_service as service_module
 
     state = NS(llm = False, diffusion = False)
-    monkeypatch.setattr(training, "get_training_backend", lambda: NS(is_training_active = lambda: state.llm))
+    monkeypatch.setattr(
+        training, "get_training_backend", lambda: NS(is_training_active = lambda: state.llm)
+    )
     monkeypatch.setattr(
         service_module, "_service", NS(is_active = lambda: state.diffusion), raising = False
     )

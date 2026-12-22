@@ -443,16 +443,16 @@ def test_trl_grpo_peft_ref_adapter_block_contract(tag: str):
     assert 'add_adapter("ref"' in src, f"{tag}: TRL no longer adds a ref adapter; re-check rl.py"
     patched = skip(src)
     ast.parse(patched)
-    assert "Unsloth: no frozen ref adapter" in patched, (
-        f"{tag}: rl.py's ref-adapter guard did not find TRL's adapter owner"
-    )
+    assert (
+        "Unsloth: no frozen ref adapter" in patched
+    ), f"{tag}: rl.py's ref-adapter guard did not find TRL's adapter owner"
     if "elif is_peft_model(model) and args.beta != 0.0:" in src:
-        assert "ref_param.data.copy_(param.data)" in src, (
-            f"{tag}: TRL's reference-adapter block changed; re-check rl.py"
-        )
-    assert "enable_input_require_grads" in patched, (
-        f"{tag}: ref-adapter removal swallowed TRL's input-gradient setup"
-    )
+        assert (
+            "ref_param.data.copy_(param.data)" in src
+        ), f"{tag}: TRL's reference-adapter block changed; re-check rl.py"
+    assert (
+        "enable_input_require_grads" in patched
+    ), f"{tag}: ref-adapter removal swallowed TRL's input-gradient setup"
 
 
 def test_trl_grpo_quantized_model_cast_contract(tag: str):
@@ -465,18 +465,21 @@ def test_trl_grpo_quantized_model_cast_contract(tag: str):
     assert src is not None
     patched = re.sub(_rl_py_constant("_TRL_QLORA_CAST_GUARD"), "if False:", src)
     lines = patched.splitlines()
-    casts = [i for i, line in enumerate(lines) if "param.data = param.data.to(torch.bfloat16)" in line]
+    casts = [
+        i for i, line in enumerate(lines) if "param.data = param.data.to(torch.bfloat16)" in line
+    ]
     assert casts, f"{tag}: TRL's QLoRA adapter cast moved; re-check rl.py"
     for index in casts:
         loop = next(i for i in range(index, -1, -1) if lines[i].lstrip().startswith("for "))
         depth = len(lines[loop]) - len(lines[loop].lstrip())
         guard = next(
-            line for line in reversed(lines[:loop])
+            line
+            for line in reversed(lines[:loop])
             if line.lstrip().startswith("if ") and len(line) - len(line.lstrip()) < depth
         )
-        assert guard.strip() == "if False:", (
-            f"{tag}: TRL's QLoRA cast remains guarded by {guard.strip()!r}"
-        )
+        assert (
+            guard.strip() == "if False:"
+        ), f"{tag}: TRL's QLoRA cast remains guarded by {guard.strip()!r}"
 
 
 def test_trl_grpo_aux_loss_enabled_contract(tag: str):

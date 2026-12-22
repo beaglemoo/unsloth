@@ -5,6 +5,7 @@
 met ``_admit_attached_omlx_provider``. oMLX loads its embedding model on first use: the request must be refused while
 Studio holds memory, and must hold oMLX against local loads and ComfyUI jobs while it runs.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -205,7 +206,9 @@ def test_without_a_server_loop_the_request_fails_closed(world):
 
 def test_a_caller_on_the_server_loop_fails_closed_instead_of_deadlocking(world):
     async def on_the_loop():
-        return arbiter.before_omlx_use_from_thread(arbiter.new_omlx_hold(), asyncio.get_running_loop())
+        return arbiter.before_omlx_use_from_thread(
+            arbiter.new_omlx_hold(), asyncio.get_running_loop()
+        )
 
     result = asyncio.run(on_the_loop())
     assert result.error and "own event loop" in result.error

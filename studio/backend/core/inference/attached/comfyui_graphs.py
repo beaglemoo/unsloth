@@ -143,7 +143,8 @@ class Template:
             "supports_lora": bool(self.lora),
             "required_models": self.required_models,
             "image_slots": [
-                {"name": name, "label": spec["label"], "required": True} for name, spec in self.image_slots.items()
+                {"name": name, "label": spec["label"], "required": True}
+                for name, spec in self.image_slots.items()
             ],
         }
 
@@ -164,7 +165,9 @@ def _is_link(value: Any) -> bool:
 def validate_api_graph(obj: Any) -> dict:
     """The graph itself when it is a valid API-format graph; ``ComfyTemplateError`` otherwise."""
     if not isinstance(obj, dict) or not obj:
-        raise ComfyTemplateError("The graph must be a non-empty JSON object in ComfyUI's API format.")
+        raise ComfyTemplateError(
+            "The graph must be a non-empty JSON object in ComfyUI's API format."
+        )
     if isinstance(obj.get("nodes"), list) and ("links" in obj or "version" in obj):
         raise ComfyTemplateError(
             "This is a UI-format workflow. Export the workflow with Export (API) in ComfyUI."
@@ -197,7 +200,11 @@ def _check_no_masks(graph: dict) -> None:
         raise ComfyTemplateError("Mask inputs are not supported yet.")
     for node in graph.values():
         for value in node["inputs"].values():
-            if _is_link(value) and value[1] == 1 and graph[value[0]]["class_type"] in _MASK_OUTPUT_NODES:
+            if (
+                _is_link(value)
+                and value[1] == 1
+                and graph[value[0]]["class_type"] in _MASK_OUTPUT_NODES
+            ):
                 raise ComfyTemplateError("Mask inputs are not supported yet.")
 
 
@@ -212,11 +219,19 @@ def _check_slots(graph: dict, slots: Any) -> dict:
             raise ComfyTemplateError(f"Slot {name!r} must be a list.")
         clean[name] = []
         for target in targets:
-            node, key = (target.get("node"), target.get("input")) if isinstance(target, dict) else (None, None)
+            node, key = (
+                (target.get("node"), target.get("input"))
+                if isinstance(target, dict)
+                else (None, None)
+            )
             if node not in graph or key not in graph[node]["inputs"]:
-                raise ComfyTemplateError(f"Slot {name!r} points at {node!r}.{key!r}, which is not in the graph.")
+                raise ComfyTemplateError(
+                    f"Slot {name!r} points at {node!r}.{key!r}, which is not in the graph."
+                )
             if _is_link(graph[node]["inputs"][key]):
-                raise ComfyTemplateError(f"Slot {name!r} points at a linked input ({node!r}.{key!r}).")
+                raise ComfyTemplateError(
+                    f"Slot {name!r} points at a linked input ({node!r}.{key!r})."
+                )
             clean[name].append({"node": node, "input": key})
     if not clean.get("prompt"):
         raise ComfyTemplateError("The graph has no prompt input Studio can fill.")
@@ -239,13 +254,31 @@ def _check_image_slots(graph: dict, raw: Any) -> dict:
         if not isinstance(targets, list) or not targets:
             raise ComfyTemplateError(f"Image slot {name!r} needs targets.")
         label = spec.get("label")
-        entry = {"label": label.strip()[:80] if isinstance(label, str) and label.strip() else "Input image", "targets": []}
+        entry = {
+            "label": label.strip()[:80]
+            if isinstance(label, str) and label.strip()
+            else "Input image",
+            "targets": [],
+        }
         for target in targets:
-            node, key = (target.get("node"), target.get("input")) if isinstance(target, dict) else (None, None)
-            if node not in graph or graph[node]["class_type"] != "LoadImage" or key != "image" or key not in graph[node]["inputs"]:
-                raise ComfyTemplateError(f"Image slot {name!r} must point at a LoadImage image input ({node!r}.{key!r}).")
+            node, key = (
+                (target.get("node"), target.get("input"))
+                if isinstance(target, dict)
+                else (None, None)
+            )
+            if (
+                node not in graph
+                or graph[node]["class_type"] != "LoadImage"
+                or key != "image"
+                or key not in graph[node]["inputs"]
+            ):
+                raise ComfyTemplateError(
+                    f"Image slot {name!r} must point at a LoadImage image input ({node!r}.{key!r})."
+                )
             if _is_link(graph[node]["inputs"][key]):
-                raise ComfyTemplateError(f"Image slot {name!r} points at a linked input ({node!r}.{key!r}).")
+                raise ComfyTemplateError(
+                    f"Image slot {name!r} points at a linked input ({node!r}.{key!r})."
+                )
             entry["targets"].append({"node": node, "input": key})
         clean[name] = entry
     return clean
@@ -256,10 +289,20 @@ def _check_lora(graph: dict, lora: Any) -> Optional[dict]:
         return None
     source = lora.get("model_source") if isinstance(lora, dict) else None
     consumers = lora.get("consumers") if isinstance(lora, dict) else None
-    if not (isinstance(source, list) and len(source) == 2 and source[0] in graph and isinstance(consumers, list) and consumers):
+    if not (
+        isinstance(source, list)
+        and len(source) == 2
+        and source[0] in graph
+        and isinstance(consumers, list)
+        and consumers
+    ):
         raise ComfyTemplateError("lora needs a model_source and consumers that exist in the graph.")
     for consumer in consumers:
-        node, key = (consumer.get("node"), consumer.get("input")) if isinstance(consumer, dict) else (None, None)
+        node, key = (
+            (consumer.get("node"), consumer.get("input"))
+            if isinstance(consumer, dict)
+            else (None, None)
+        )
         if node not in graph or not _is_link(graph[node]["inputs"].get(key)):
             raise ComfyTemplateError(f"lora consumer {node!r}.{key!r} is not a linked input.")
     return {
@@ -268,7 +311,13 @@ def _check_lora(graph: dict, lora: Any) -> Optional[dict]:
     }
 
 
-def _template_from_dict(raw: Any, *, source: str, path: Optional[Path] = None, template_id: Optional[str] = None) -> Template:
+def _template_from_dict(
+    raw: Any,
+    *,
+    source: str,
+    path: Optional[Path] = None,
+    template_id: Optional[str] = None,
+) -> Template:
     if not isinstance(raw, dict) or raw.get("schema") != SCHEMA:
         raise ComfyTemplateError("Unsupported template schema.")
     graph = validate_api_graph(raw.get("graph"))
@@ -276,7 +325,10 @@ def _template_from_dict(raw: Any, *, source: str, path: Optional[Path] = None, t
     tid = template_id or raw.get("id")
     if not isinstance(tid, str) or not tid:
         raise ComfyTemplateError("Template has no id.")
-    limits = {**DEFAULT_LIMITS, **(raw.get("limits") if isinstance(raw.get("limits"), dict) else {})}
+    limits = {
+        **DEFAULT_LIMITS,
+        **(raw.get("limits") if isinstance(raw.get("limits"), dict) else {}),
+    }
     defaults = raw.get("defaults") if isinstance(raw.get("defaults"), dict) else {}
     required = raw.get("required_models") if isinstance(raw.get("required_models"), dict) else {}
     return Template(
@@ -288,7 +340,9 @@ def _template_from_dict(raw: Any, *, source: str, path: Optional[Path] = None, t
         lora = _check_lora(graph, raw.get("lora")),
         defaults = dict(defaults),
         limits = limits,
-        required_models = {str(k): [str(f) for f in v] for k, v in required.items() if isinstance(v, list)},
+        required_models = {
+            str(k): [str(f) for f in v] for k, v in required.items() if isinstance(v, list)
+        },
         source = source,
         path = path,
         image_slots = _check_image_slots(graph, raw.get("image_slots")),
@@ -356,7 +410,11 @@ def _unique_slug(directory: Path, name: str) -> str:
     return slug
 
 
-def save_user_template(name: str, graph: Any, slots: Optional[dict] = None) -> Template:
+def save_user_template(
+    name: str,
+    graph: Any,
+    slots: Optional[dict] = None,
+) -> Template:
     """Validate an API-format graph, detect its parameter inputs and store it. Raises ``ComfyTemplateError``."""
     name = (name or "").strip()
     if not name or len(name) > 80:
@@ -398,7 +456,7 @@ def delete_user_template(template_id: str) -> bool:
     """Delete a user template; shipped ones cannot be deleted. False when it does not exist."""
     if not template_id.startswith(USER_PREFIX):
         return False
-    slug = template_id[len(USER_PREFIX):]
+    slug = template_id[len(USER_PREFIX) :]
     if not _SLUG_RE.match(slug):
         return False
     path = user_templates_dir() / f"{slug}.json"
@@ -442,7 +500,9 @@ def build_graph(template: Template, params: dict) -> tuple[dict, dict]:
     values: dict[str, Any] = {"prompt": prompt}
 
     negative = params.get("negative_prompt") if slots.get("negative_prompt") else None
-    values["negative_prompt"] = resolved["negative_prompt"] = negative if isinstance(negative, str) else ""
+    values["negative_prompt"] = resolved["negative_prompt"] = (
+        negative if isinstance(negative, str) else ""
+    )
 
     seed = params.get("seed")
     if isinstance(seed, bool) or not (seed is None or isinstance(seed, int)):
@@ -473,13 +533,17 @@ def build_graph(template: Template, params: dict) -> tuple[dict, dict]:
 
     batch = params.get("batch_size")
     batch = 1 if batch is None else batch
-    values["batch_size"] = resolved["batch_size"] = int(_clamp(_num(batch, "batch_size"), limits["batch_size"]))
+    values["batch_size"] = resolved["batch_size"] = int(
+        _clamp(_num(batch, "batch_size"), limits["batch_size"])
+    )
 
     if slots.get("denoise"):
         denoise = params.get("denoise")
         denoise = defaults.get("denoise", 1.0) if denoise is None else denoise
         bounds = limits.get("denoise", DEFAULT_LIMITS["denoise"])
-        values["denoise"] = resolved["denoise"] = round(float(_clamp(_num(denoise, "denoise"), bounds)), 4)
+        values["denoise"] = resolved["denoise"] = round(
+            float(_clamp(_num(denoise, "denoise"), bounds)), 4
+        )
 
     if slots.get("reference_resolution"):
         values["reference_resolution"] = resolved["reference_resolution"] = _reference_resolution(
@@ -530,7 +594,9 @@ def _reference_resolution(value: Any, defaults: dict, limits: dict) -> int:
     number = _num(value, "reference_resolution")
     if number == 0:
         if default != 0:
-            raise ComfyParamError("reference_resolution 0 (keep the input size) is not available for this template.")
+            raise ComfyParamError(
+                "reference_resolution 0 (keep the input size) is not available for this template."
+            )
         return 0
     lo, hi = limits.get("reference_resolution", DEFAULT_LIMITS["reference_resolution"])
     multiple = int(limits.get("reference_multiple", DEFAULT_LIMITS["reference_multiple"]))
@@ -633,8 +699,18 @@ def detect_slots(graph: dict) -> dict:
     _check_no_masks(graph)
     image_slots = _detect_image_slots(graph)
 
-    def bind(name: str, node_id: str, key: str, *, record_default: bool = True) -> None:
-        if name in slots or key not in graph[node_id]["inputs"] or _is_link(graph[node_id]["inputs"][key]):
+    def bind(
+        name: str,
+        node_id: str,
+        key: str,
+        *,
+        record_default: bool = True,
+    ) -> None:
+        if (
+            name in slots
+            or key not in graph[node_id]["inputs"]
+            or _is_link(graph[node_id]["inputs"][key])
+        ):
             return
         slots[name] = [{"node": node_id, "input": key}]
         if record_default and name not in ("prompt", "negative_prompt", "seed"):
@@ -648,13 +724,19 @@ def detect_slots(graph: dict) -> dict:
         sampler = graph[sampler_id]["inputs"]
 
         for name, key in (
-            ("seed", "seed"), ("seed", "noise_seed"), ("steps", "steps"), ("cfg", "cfg"),
-            ("sampler", "sampler_name"), ("scheduler", "scheduler"),
+            ("seed", "seed"),
+            ("seed", "noise_seed"),
+            ("steps", "steps"),
+            ("cfg", "cfg"),
+            ("sampler", "sampler_name"),
+            ("scheduler", "scheduler"),
         ):
             bind(name, sampler_id, key)
 
         latent = _node(graph, sampler.get("latent_image"))
-        if latent is not None and re.match(r"^Empty.*Latent", graph[sampler["latent_image"][0]]["class_type"]):
+        if latent is not None and re.match(
+            r"^Empty.*Latent", graph[sampler["latent_image"][0]]["class_type"]
+        ):
             latent_id = sampler["latent_image"][0]
             for key in ("width", "height", "batch_size"):
                 bind(key, latent_id, key, record_default = key != "batch_size")
@@ -676,9 +758,16 @@ def detect_slots(graph: dict) -> dict:
             }
 
     if image_slots:
-        encoders = sorted((i for i, n in graph.items() if n["class_type"] == "TextEncodeQwenImage21"), key = _natural)
+        encoders = sorted(
+            (i for i, n in graph.items() if n["class_type"] == "TextEncodeQwenImage21"),
+            key = _natural,
+        )
         with_images = [
-            i for i in encoders if any(k.startswith("images.image_") and _is_link(v) for k, v in graph[i]["inputs"].items())
+            i
+            for i in encoders
+            if any(
+                k.startswith("images.image_") and _is_link(v) for k, v in graph[i]["inputs"].items()
+            )
         ]
         if with_images:
             kind = "edit"
@@ -691,7 +780,9 @@ def detect_slots(graph: dict) -> dict:
 
     if "seed" not in slots:
         for node_id, node in graph.items():
-            if node["class_type"] == "RandomNoise" and not _is_link(node["inputs"].get("noise_seed")):
+            if node["class_type"] == "RandomNoise" and not _is_link(
+                node["inputs"].get("noise_seed")
+            ):
                 slots["seed"] = [{"node": node_id, "input": "noise_seed"}]
                 break
 
@@ -726,12 +817,23 @@ def _detect_image_slots(graph: dict) -> dict:
     A ``{{reference_image}}`` / ``{{image}}`` placeholder is the slot ``image``; the rest take the lowest
     free name (``image``, ``image_2``, ...) in node order.
     """
-    nodes = sorted((i for i, n in graph.items() if n["class_type"] == "LoadImage" and _is_text(n["inputs"].get("image"))), key = _natural)
+    nodes = sorted(
+        (
+            i
+            for i, n in graph.items()
+            if n["class_type"] == "LoadImage" and _is_text(n["inputs"].get("image"))
+        ),
+        key = _natural,
+    )
     if len(nodes) > MAX_IMAGE_SLOTS:
-        raise ComfyTemplateError(f"The graph loads {len(nodes)} input images; at most {MAX_IMAGE_SLOTS} are supported.")
+        raise ComfyTemplateError(
+            f"The graph loads {len(nodes)} input images; at most {MAX_IMAGE_SLOTS} are supported."
+        )
     placeholder = {
-        i for i in nodes
-        if (m := PLACEHOLDER_RE.match(graph[i]["inputs"]["image"])) and m.group(1) in _IMAGE_PLACEHOLDERS
+        i
+        for i in nodes
+        if (m := PLACEHOLDER_RE.match(graph[i]["inputs"]["image"]))
+        and m.group(1) in _IMAGE_PLACEHOLDERS
     }
     names: dict[str, str] = {}
     for i in sorted(placeholder, key = _natural)[:1]:
@@ -742,9 +844,17 @@ def _detect_image_slots(graph: dict) -> dict:
             names[i] = next(free)
     slots: dict[str, dict] = {}
     for i in sorted(nodes, key = lambda n: IMAGE_SLOT_NAMES.index(names[n])):
-        title = (graph[i].get("_meta") or {}).get("title") if isinstance(graph[i].get("_meta"), dict) else None
+        title = (
+            (graph[i].get("_meta") or {}).get("title")
+            if isinstance(graph[i].get("_meta"), dict)
+            else None
+        )
         number = IMAGE_SLOT_NAMES.index(names[i]) + 1
-        label = title.strip()[:80] if isinstance(title, str) and title.strip() else f"Input image {number}"
+        label = (
+            title.strip()[:80]
+            if isinstance(title, str) and title.strip()
+            else f"Input image {number}"
+        )
         slots[names[i]] = {"label": label, "targets": [{"node": i, "input": "image"}]}
         graph[i]["inputs"]["image"] = ""
     return slots

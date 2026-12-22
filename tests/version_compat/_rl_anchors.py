@@ -40,10 +40,14 @@ def _rl_py_function(name: str, *constants: str):
         if (isinstance(node, ast.FunctionDef) and node.name in (name, *constants))
         or (
             isinstance(node, ast.Assign)
-            and any(isinstance(target, ast.Name) and target.id in constants for target in node.targets)
+            and any(
+                isinstance(target, ast.Name) and target.id in constants for target in node.targets
+            )
         )
     ]
-    found = {node.name if isinstance(node, ast.FunctionDef) else node.targets[0].id for node in nodes}
+    found = {
+        node.name if isinstance(node, ast.FunctionDef) else node.targets[0].id for node in nodes
+    }
     missing = {name, *constants} - found
     assert not missing, f"unsloth/models/rl.py no longer defines {sorted(missing)}"
     namespace = {"re": re}

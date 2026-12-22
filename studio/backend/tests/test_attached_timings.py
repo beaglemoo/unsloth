@@ -52,7 +52,8 @@ def test_prefill_falls_back_to_ttft_and_rates_are_derived():
     usage = {
         k: v
         for k, v in USAGE.items()
-        if k not in ("prompt_eval_duration", "prompt_tokens_per_second", "generation_tokens_per_second")
+        if k
+        not in ("prompt_eval_duration", "prompt_tokens_per_second", "generation_tokens_per_second")
     }
     t = timings_from_usage(usage)
     assert t["prompt_ms"] == pytest.approx(900.0)

@@ -34,7 +34,7 @@ def read_failure(name: str) -> Optional[dict[str, Any]]:
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         return None
     try:
-        raw = json.loads((engines_home() / f"{name}.fail").read_text(encoding="utf-8"))
+        raw = json.loads((engines_home() / f"{name}.fail").read_text(encoding = "utf-8"))
     except (OSError, ValueError):
         return None
     if not isinstance(raw, dict):

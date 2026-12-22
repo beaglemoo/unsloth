@@ -75,7 +75,9 @@ def _run_parallel_refresh(tmp_path, monkeypatch):
                 token_endpoint_auth_method = "none",
             )
         )
-        await adapter.set_tokens(OAuthToken(access_token = "stale", refresh_token = "r0", expires_in = -1))
+        await adapter.set_tokens(
+            OAuthToken(access_token = "stale", refresh_token = "r0", expires_in = -1)
+        )
 
     asyncio.run(seed())
 

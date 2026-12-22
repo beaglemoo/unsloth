@@ -23,8 +23,14 @@ def home(tmp_path, monkeypatch):
 
 
 def test_reads_a_valid_marker(home):
-    (home / "omlx.fail").write_text(json.dumps({"reason": "port 8843 already in use", "ts": 1760000000.5, "count": 3}))
-    assert read_failure("omlx") == {"reason": "port 8843 already in use", "ts": 1760000000.5, "count": 3}
+    (home / "omlx.fail").write_text(
+        json.dumps({"reason": "port 8843 already in use", "ts": 1760000000.5, "count": 3})
+    )
+    assert read_failure("omlx") == {
+        "reason": "port 8843 already in use",
+        "ts": 1760000000.5,
+        "count": 3,
+    }
 
 
 def test_ts_may_be_an_integer(home):
@@ -70,9 +76,9 @@ def test_rejects_names_that_could_escape_the_home(home, name):
 
 
 def test_default_home_is_under_the_user_home(monkeypatch, tmp_path):
-    monkeypatch.delenv("UNSLOTH_ENGINES_HOME", raising=False)
+    monkeypatch.delenv("UNSLOTH_ENGINES_HOME", raising = False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     target = tmp_path / ".unsloth" / "engines"
-    target.mkdir(parents=True)
+    target.mkdir(parents = True)
     (target / "omlx.fail").write_text('{"reason": "venv missing", "ts": 2, "count": 2}')
     assert read_failure("omlx")["reason"] == "venv missing"

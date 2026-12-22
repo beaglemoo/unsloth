@@ -45,7 +45,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, code, body=None, headers=None):
+    def reply(
+        self,
+        code,
+        body = None,
+        headers = None,
+    ):
         data = json.dumps(body if body is not None else {}).encode()
         self.send_response(code)
         for name, value in (headers or {}).items():
@@ -57,20 +62,41 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if kind == "omlx":
-            version = (home / "omlx" / "VERSION").read_text(encoding = "utf-8").strip() if (home / "omlx" / "VERSION").exists() else ""
+            version = (
+                (home / "omlx" / "VERSION").read_text(encoding = "utf-8").strip()
+                if (home / "omlx" / "VERSION").exists()
+                else ""
+            )
             if self.path == "/api/status":
                 loaded = ["m1"] if flag(home / "omlx-loaded") else []
-                return self.reply(200, {"active_requests": 1 if flag(home / "omlx-busy") else 0, "waiting_requests": 0, "models_loading": 0, "loaded_models": loaded})
+                return self.reply(
+                    200,
+                    {
+                        "active_requests": 1 if flag(home / "omlx-busy") else 0,
+                        "waiting_requests": 0,
+                        "models_loading": 0,
+                        "loaded_models": loaded,
+                    },
+                )
             if self.path == "/v1/models":
-                return self.reply(500 if version == "bad" else 200, {"data": [{"id": "m1"}, {"id": "m2"}]})
+                return self.reply(
+                    500 if version == "bad" else 200, {"data": [{"id": "m1"}, {"id": "m2"}]}
+                )
         elif kind == "comfyui":
-            version = (home / "comfyui" / "VERSION").read_text(encoding = "utf-8").strip() if (home / "comfyui" / "VERSION").exists() else ""
+            version = (
+                (home / "comfyui" / "VERSION").read_text(encoding = "utf-8").strip()
+                if (home / "comfyui" / "VERSION").exists()
+                else ""
+            )
             if self.path == "/queue":
                 running = [[0, "job-a", {}, {}, []]] if flag(home / "comfyui-busy") else []
                 pending = [[1, "job-b", {}, {}, []]] if flag(home / "comfyui-pending") else []
                 return self.reply(200, {"queue_running": running, "queue_pending": pending})
             if self.path == "/system_stats":
-                return self.reply(500 if version == "bad" else 200, {"system": {"comfyui_version": version or "0"}})
+                return self.reply(
+                    500 if version == "bad" else 200,
+                    {"system": {"comfyui_version": version or "0"}},
+                )
         elif self.path == "/admin/status":
             return self.reply(
                 200,
@@ -93,8 +119,10 @@ class Handler(BaseHTTPRequestHandler):
                     {"error": {"type": "model_busy", "message": "model is serving a request"}},
                     {"Retry-After": "15"},
                 )
-            (home / "omlx-loaded").unlink(missing_ok=True)
-            CALLS.open("a", encoding = "utf-8").write("omlx-unload-force\n" if force else "omlx-unload\n")
+            (home / "omlx-loaded").unlink(missing_ok = True)
+            CALLS.open("a", encoding = "utf-8").write(
+                "omlx-unload-force\n" if force else "omlx-unload\n"
+            )
             return self.reply(200)
         if kind == "comfyui" and url.path in ("/free", "/interrupt", "/queue"):
             length = int(self.headers.get("Content-Length") or 0)
@@ -105,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(500)
             return self.reply(200)
         if kind == "ds4" and self.path.startswith("/admin/stop"):
-            (home / "ds4-loaded").unlink(missing_ok=True)
+            (home / "ds4-loaded").unlink(missing_ok = True)
             CALLS.open("a", encoding = "utf-8").write(f"ds4-stop {self.path}\n")
             return self.reply(200)
         self.reply(404)

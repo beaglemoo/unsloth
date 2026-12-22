@@ -924,8 +924,10 @@ def test_a_moe_named_model_that_is_not_fused_still_loads():
     """Only mixtral and qwen2_moe are rewritten, so refusing other MoE-named types by name broke loads."""
     stand_in = F._UnavailableConversionPatternMap()
     for model_type in (
-        "qwen3_5_moe_text", "qwen4_moe_text",
-        "granitemoehybrid", "granitemoeshared",
+        "qwen3_5_moe_text",
+        "qwen4_moe_text",
+        "granitemoehybrid",
+        "granitemoeshared",
     ):
         assert stand_in.get(model_type) is None, model_type
         assert stand_in.get(model_type, "fallback") == "fallback", model_type

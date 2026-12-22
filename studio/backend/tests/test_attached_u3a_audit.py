@@ -4,6 +4,7 @@ resident is either hooked (its own regression test) or listed here as deliberate
 
 A new call site fails one of these tests on purpose: classify it (admit it and add a test, or list it here)
 before changing the expected set."""
+
 from __future__ import annotations
 
 import ast
@@ -45,19 +46,49 @@ def _backend_sources() -> list[Path]:
 # site -> why it is safe. HOOKED sites admit the request (targets_omlx) and hold it; METADATA sites only read the
 # provider's model list or window from /v1/models, which never loads an oMLX model.
 CONSTRUCTION_SITES = {
-    ("core/rag/embed_connection.py", "_client_for"): "HOOKED: _admit_attached_omlx in ConnectionEmbeddingBackend._post (test_attached_rag_embed_admission)",
-    ("core/research_runs.py", "_saved_connection_client"): "METADATA: served-window probe only; generation goes through the loopback /v1/chat/completions route",
-    ("routes/inference.py", "_external_image_generation"): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
-    ("routes/inference.py", "_external_stt_transcription"): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
-    ("routes/inference.py", "_external_tts_speech"): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
-    ("routes/inference.py", "_proxy_to_external_provider"): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
-    ("routes/inference.py", "_resolve_openai_cloud_client"): "UNREACHABLE: OpenAI container API, refused unless the host is api.openai.com",
-    ("routes/providers.py", "_catalog_window"): "METADATA: hosted catalogs (_CATALOG_WINDOW_PROVIDERS), never oMLX",
+    (
+        "core/rag/embed_connection.py",
+        "_client_for",
+    ): "HOOKED: _admit_attached_omlx in ConnectionEmbeddingBackend._post (test_attached_rag_embed_admission)",
+    (
+        "core/research_runs.py",
+        "_saved_connection_client",
+    ): "METADATA: served-window probe only; generation goes through the loopback /v1/chat/completions route",
+    (
+        "routes/inference.py",
+        "_external_image_generation",
+    ): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
+    (
+        "routes/inference.py",
+        "_external_stt_transcription",
+    ): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
+    (
+        "routes/inference.py",
+        "_external_tts_speech",
+    ): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
+    (
+        "routes/inference.py",
+        "_proxy_to_external_provider",
+    ): "HOOKED: @_holds_omlx + _admit_attached_omlx_provider",
+    (
+        "routes/inference.py",
+        "_resolve_openai_cloud_client",
+    ): "UNREACHABLE: OpenAI container API, refused unless the host is api.openai.com",
+    (
+        "routes/providers.py",
+        "_catalog_window",
+    ): "METADATA: hosted catalogs (_CATALOG_WINDOW_PROVIDERS), never oMLX",
     ("routes/providers.py", "_list_model_capabilities"): "METADATA: model list",
     ("routes/providers.py", "list_provider_models"): "METADATA: model list",
     ("routes/providers.py", "load_served_window"): "METADATA: served window",
-    ("routes/providers.py", "test_provider"): "HOOKED: _admit_attached_omlx_provider before the probe",
-    ("routes/systemone.py", "_connection_decide"): "HOOKED: before_omlx_use(omlx_hold) before _connection_key",
+    (
+        "routes/providers.py",
+        "test_provider",
+    ): "HOOKED: _admit_attached_omlx_provider before the probe",
+    (
+        "routes/systemone.py",
+        "_connection_decide",
+    ): "HOOKED: before_omlx_use(omlx_hold) before _connection_key",
     ("routes/systemone.py", "refresh_listed_decision_models"): "UNREACHABLE: openrouter rows only",
 }
 
@@ -81,9 +112,9 @@ def test_every_external_provider_client_construction_site_is_classified():
                 node.args and _is_name(node.args[0], "ExternalProviderClient")
             ):
                 found.add((relative, owner.get(id(node), "<module>")))
-    assert found == set(CONSTRUCTION_SITES), (
-        f"unclassified: {sorted(found - set(CONSTRUCTION_SITES))}; gone: {sorted(set(CONSTRUCTION_SITES) - found)}"
-    )
+    assert (
+        found == set(CONSTRUCTION_SITES)
+    ), f"unclassified: {sorted(found - set(CONSTRUCTION_SITES))}; gone: {sorted(set(CONSTRUCTION_SITES) - found)}"
 
 
 def _referenced_in(relative: str, name: str) -> set[str]:
@@ -100,10 +131,18 @@ def _referenced_in(relative: str, name: str) -> set[str]:
 def test_the_research_probe_reads_metadata_and_generation_uses_the_loopback_route():
     source = (BACKEND / "core/research_runs.py").read_text(encoding = "utf-8")
     # The unadmitted client is built for the served-window probe only, and that probe only reads the window.
-    assert _referenced_in("core/research_runs.py", "_saved_connection_client") == {"_guarded_connection_client"}
-    assert _referenced_in("core/research_runs.py", "_guarded_connection_client") == {"_refresh_served_context_length"}
+    assert _referenced_in("core/research_runs.py", "_saved_connection_client") == {
+        "_guarded_connection_client"
+    }
+    assert _referenced_in("core/research_runs.py", "_guarded_connection_client") == {
+        "_refresh_served_context_length"
+    }
     probe = ast.unparse(
-        next(n for n in _tree("core/research_runs.py").body if getattr(n, "name", "") == "_refresh_served_context_length")
+        next(
+            n
+            for n in _tree("core/research_runs.py").body
+            if getattr(n, "name", "") == "_refresh_served_context_length"
+        )
     )
     assert "served_context_window(" in probe and "stream_chat_completion" not in probe
     # Generation is an HTTP call back into Studio's own chat route, which is the admitted proxy.
@@ -126,7 +165,11 @@ def test_the_only_media_begin_load_calls_are_inside_the_gated_loaders():
             continue
         owner = _enclosing_top_level(tree)
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "begin_load":
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "begin_load"
+            ):
                 sites.add((relative, owner.get(id(node), "<module>")))
     assert sites == {
         ("routes/inference.py", "load_diffusion_model_gated"),
@@ -136,7 +179,9 @@ def test_the_only_media_begin_load_calls_are_inside_the_gated_loaders():
 
 def test_media_auto_switch_and_the_chat_swap_load_through_the_gated_loaders():
     switch = (BACKEND / "core/inference/media_auto_switch.py").read_text(encoding = "utf-8")
-    assert "await load_diffusion_model_gated(" in switch and "await load_video_model_gated(" in switch
+    assert (
+        "await load_diffusion_model_gated(" in switch and "await load_video_model_gated(" in switch
+    )
     swap = (BACKEND / "core/inference/chat_media_swap.py").read_text(encoding = "utf-8")
     assert "await _start_load(DIFFUSION" in swap and "_admit_attached_swap" in swap
 
@@ -146,7 +191,11 @@ def test_the_gated_loaders_admit_before_they_begin_the_load():
         ("routes/inference.py", "load_diffusion_model_gated", (".begin_load(", "begin_load_on(")),
         ("routes/video.py", "load_video_model_gated", ("begin_media_load(",)),
     ):
-        node = next(n for n in _tree(relative).body if isinstance(n, ast.AsyncFunctionDef) and n.name == function)
+        node = next(
+            n
+            for n in _tree(relative).body
+            if isinstance(n, ast.AsyncFunctionDef) and n.name == function
+        )
         source = ast.unparse(node)
         admitted = source.index("await _admit_attached_local_load(media_hold)")
         assert source.count("await _admit_attached_local_load(media_hold)") == 1
@@ -160,7 +209,11 @@ def test_the_image_queue_never_loads_a_model():
     queue = (BACKEND / "core/inference/image_queue.py").read_text(encoding = "utf-8")
     assert "begin_load" not in queue and "load_diffusion_model" not in queue
     tree = _tree("routes/inference.py")
-    runner = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_run_queued_image_job")
+    runner = next(
+        n
+        for n in tree.body
+        if isinstance(n, ast.AsyncFunctionDef) and n.name == "_run_queued_image_job"
+    )
     source = ast.unparse(runner)
     assert "begin_load" not in source and "load_diffusion_model" not in source
     assert "_QUEUE_MODEL_CHANGED_MSG" in source
@@ -171,19 +224,32 @@ def test_the_image_queue_never_loads_a_model():
 
 def test_the_ollama_lease_is_a_file_lock_taken_only_inside_the_load_and_validate_routes():
     # The load path is _load_model_impl (admitted there); validate_model materialises files and loads nothing.
-    assert _referenced_in("routes/inference.py", "_lease_ollama_model_ref") == {"_load_model_impl", "validate_model"}
+    assert _referenced_in("routes/inference.py", "_lease_ollama_model_ref") == {
+        "_load_model_impl",
+        "validate_model",
+    }
 
 
 def test_computer_use_loads_nothing_and_never_reaches_a_provider():
     package = BACKEND / "core/inference/computer_use"
     text = "\n".join(path.read_text(encoding = "utf-8") for path in sorted(package.rglob("*.py")))
-    for needle in ("external_provider", "ExternalProvider", "load_model", "llama_cpp", "omlx", "8843", "httpx"):
+    for needle in (
+        "external_provider",
+        "ExternalProvider",
+        "load_model",
+        "llama_cpp",
+        "omlx",
+        "8843",
+        "httpx",
+    ):
         assert needle not in text, needle
 
 
 def test_a_worker_that_survives_a_failed_shutdown_is_recorded_in_one_place():
     tree = _tree("core/inference/orchestrator.py")
-    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "InferenceOrchestrator")
+    cls = next(
+        n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "InferenceOrchestrator"
+    )
     sets_true, drops_handle, kills = set(), set(), set()
     for fn in cls.body:
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):

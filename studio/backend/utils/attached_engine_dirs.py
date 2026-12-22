@@ -92,7 +92,7 @@ def _extra_arg_dirs(extra_args: Any) -> list[str]:
 def _settings_dirs(settings_path: Path) -> list[str]:
     """``model.model_dirs``, else ``model.model_dir``, from an oMLX settings.json."""
     try:
-        data = json.loads(settings_path.read_text(encoding="utf-8-sig"))
+        data = json.loads(settings_path.read_text(encoding = "utf-8-sig"))
         model = data.get("model") or {}
         dirs = _as_list(model.get("model_dirs"))
         if not dirs:
@@ -120,7 +120,11 @@ def _omlx_section(toml_path: Path) -> dict:
 
 def _base_path(toml_path: Path) -> Path:
     base_raw = _omlx_section(toml_path).get("base_path")
-    return Path(os.path.expanduser(base_raw if isinstance(base_raw, str) and base_raw.strip() else _DEFAULT_BASE_PATH))
+    return Path(
+        os.path.expanduser(
+            base_raw if isinstance(base_raw, str) and base_raw.strip() else _DEFAULT_BASE_PATH
+        )
+    )
 
 
 def _engine_dirs(toml_path: Path) -> list[str]:
@@ -159,7 +163,12 @@ def auto_denied_dirs() -> tuple[str, ...]:
             cached = _cache
         if cached is not None:
             key, settings_path, result = cached
-            if key == (str(toml_path), os.environ.get("HOME", ""), _stamp(toml_path), _stamp(settings_path)):
+            if key == (
+                str(toml_path),
+                os.environ.get("HOME", ""),
+                _stamp(toml_path),
+                _stamp(settings_path),
+            ):
                 return result
         settings_path = _base_path(toml_path) / "settings.json"
         # Stamp before reading: a write that lands in between is picked up on the next call.

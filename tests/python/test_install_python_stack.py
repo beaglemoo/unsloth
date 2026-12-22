@@ -2914,7 +2914,7 @@ class TestForkInstallSkipsTheReleaseIndex:
 
     def test_both_core_branches_are_gated(self):
         source = Path(ips.__file__).read_text(encoding = "utf-8")
-        body = source[source.index("def install_python_stack()"):]
+        body = source[source.index("def install_python_stack()") :]
         # the no-torch branch guards its index install, the dev-install branch has a fork twin ahead of it
         assert re.search(
             r"elif NO_TORCH:.*?if _core_index_install_allowed\(local_repo\):\s+unsloth_spec, zoo_spec = _desktop_unsloth_spec",

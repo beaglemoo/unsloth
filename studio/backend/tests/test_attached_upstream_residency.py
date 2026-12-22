@@ -4,6 +4,7 @@
 #15693 keeps an image or video model loaded beside a chat model on Apple Silicon, so the chat model going away no
 longer means Studio holds nothing. #15680 idle-unloads an MLX chat model, after which nothing may keep oMLX out.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -55,7 +56,9 @@ def world(monkeypatch):
     monkeypatch.setattr(arbiter, "get_config", lambda: config)
     monkeypatch.setattr(arbiter, "_training_active", lambda: False)
     monkeypatch.setattr(arbiter, "_stt_blocker", _no_blocker)
-    monkeypatch.setattr(inf_mod, "get_llama_cpp_backend", lambda: NS(is_active = False, is_loaded = False))
+    monkeypatch.setattr(
+        inf_mod, "get_llama_cpp_backend", lambda: NS(is_active = False, is_loaded = False)
+    )
     monkeypatch.setattr(llama_mod, "chat_load_active", lambda: False)
     monkeypatch.setattr(model_slots, "slots", [])
     monkeypatch.setattr(model_slots, "stuck", [])

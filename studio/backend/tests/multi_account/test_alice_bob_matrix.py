@@ -41,7 +41,9 @@ def _router_for_case(case, monkeypatch):
     from routes import attached_engines
     from utils.attached_engines_settings import DEFAULT_CONFIG
 
-    monkeypatch.setattr(attached_engines, "get_config", lambda: replace(DEFAULT_CONFIG, enabled = True))
+    monkeypatch.setattr(
+        attached_engines, "get_config", lambda: replace(DEFAULT_CONFIG, enabled = True)
+    )
     return attached_engines.router
 
 
@@ -100,7 +102,9 @@ def test_object_route_account_matrix(case, actor, request):
         policy.invalidate_account_cache()
 
     app = FastAPI()
-    app.include_router(_router_for_case(case, request.getfixturevalue("monkeypatch")), prefix = "/matrix")
+    app.include_router(
+        _router_for_case(case, request.getfixturevalue("monkeypatch")), prefix = "/matrix"
+    )
     with TestClient(app, raise_server_exceptions = False) as client:
         response = client.request(
             case.method,

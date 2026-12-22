@@ -160,8 +160,13 @@ def _comfy_handler(state: "Fake"):
             return httpx.Response(
                 200,
                 json = {
-                    "queue_running": [item(pid, i, {"unsloth": {"template": "t"}} if pid == "mine" else {}) for i, pid in enumerate(comfy["running"])],
-                    "queue_pending": [item(pid, 10 + i, {}) for i, pid in enumerate(comfy["pending"])],
+                    "queue_running": [
+                        item(pid, i, {"unsloth": {"template": "t"}} if pid == "mine" else {})
+                        for i, pid in enumerate(comfy["running"])
+                    ],
+                    "queue_pending": [
+                        item(pid, 10 + i, {}) for i, pid in enumerate(comfy["pending"])
+                    ],
                 },
             )
         if path == "/system_stats":
@@ -212,7 +217,9 @@ def fake(monkeypatch, tmp_path):
     comfy_transport = httpx.MockTransport(_comfy_handler(state))
     for module in (routes, arbiter):
         monkeypatch.setattr(
-            module, "ComfyuiClient", lambda url, transport = None: ComfyuiClient(url, transport = comfy_transport)
+            module,
+            "ComfyuiClient",
+            lambda url, transport = None: ComfyuiClient(url, transport = comfy_transport),
         )
     monkeypatch.setattr(providers_db, "studio_db_path", lambda: tmp_path / "studio.db")
     providers_db.reset_schema_state_for_tests()
@@ -280,7 +287,10 @@ def test_routes_require_owner_and_authentication(fake):
             ("post", "/comfyui/queue/cancel"),
             ("get", "/comfyui/models"),
         ):
-            assert test_client.request(method.upper(), f"/api/engines/attached{path}").status_code == 403
+            assert (
+                test_client.request(method.upper(), f"/api/engines/attached{path}").status_code
+                == 403
+            )
     assert fake.calls == [] and fake.comfy_calls == []
 
 
@@ -563,7 +573,10 @@ def test_omlx_context_unknown_model_and_engine_down(client, fake):
 def test_sync_deletes_legacy_row_idempotently_and_keeps_user_rows(client, fake, enabled):
     legacy_id = "attachedds400001"
     providers_db.create_provider(
-        id = legacy_id, provider_type = "dwarfstar", display_name = "Legacy", base_url = "http://localhost/v1"
+        id = legacy_id,
+        provider_type = "dwarfstar",
+        display_name = "Legacy",
+        base_url = "http://localhost/v1",
     )
     providers_db.create_provider(
         id = "userrow", provider_type = "custom", display_name = "Mine", base_url = "http://localhost/v1"
@@ -579,7 +592,10 @@ def test_sync_deletes_legacy_row_idempotently_and_keeps_user_rows(client, fake, 
 def test_legacy_row_delete_waits_for_the_provider_config_guard(fake):
     legacy_id = "attachedds400001"
     providers_db.create_provider(
-        id = legacy_id, provider_type = "dwarfstar", display_name = "Legacy", base_url = "http://localhost/v1"
+        id = legacy_id,
+        provider_type = "dwarfstar",
+        display_name = "Legacy",
+        base_url = "http://localhost/v1",
     )
     fake.config["value"] = _config(enabled = True)
 
@@ -598,12 +614,18 @@ def test_legacy_row_delete_waits_for_the_provider_config_guard(fake):
 
 def test_legacy_provider_type_can_be_listed_before_sync(fake, monkeypatch):
     from routes import providers
+
     legacy_id = "attachedds400001"
     providers_db.create_provider(
-        id = legacy_id, provider_type = "dwarfstar", display_name = "Legacy", base_url = "http://localhost/v1"
+        id = legacy_id,
+        provider_type = "dwarfstar",
+        display_name = "Legacy",
+        base_url = "http://localhost/v1",
     )
     monkeypatch.setattr(providers.credential_secrets, "has_secret", lambda *args: False)
-    assert providers._provider_response(providers_db.get_provider(legacy_id)).display_name == "Legacy"
+    assert (
+        providers._provider_response(providers_db.get_provider(legacy_id)).display_name == "Legacy"
+    )
 
 
 # --- ComfyUI ----------------------------------------------------------------------------------
@@ -619,10 +641,14 @@ def test_status_comfyui_block_when_up(client, fake):
     assert body["url"] == "http://127.0.0.1:8844" and body["reachable"] is True
     assert body["version"] == "0.39.0"
     assert (body["queue_running"], body["queue_pending"]) == (1, 2)
-    assert body["devices"][0]["name"] == "mps" and body["ram_free"] == 20 and body["ram_total"] == 64
+    assert (
+        body["devices"][0]["name"] == "mps" and body["ram_free"] == 20 and body["ram_total"] == 64
+    )
     assert body["failure"] is None and body["helper_wanted"] is None
     assert body["state"] == "busy"
-    assert body["peers"] == [{"url": "http://127.0.0.1:8188", "reachable": True, "busy": True, "state": "busy"}]
+    assert body["peers"] == [
+        {"url": "http://127.0.0.1:8188", "reachable": True, "busy": True, "state": "busy"}
+    ]
 
 
 def test_status_comfyui_block_when_down_never_errors(client, fake):
@@ -634,7 +660,9 @@ def test_status_comfyui_block_when_down_never_errors(client, fake):
     assert body["reachable"] is False and body["version"] is None
     assert (body["queue_running"], body["queue_pending"], body["devices"]) == (0, 0, [])
     assert body["state"] == "down"
-    assert body["peers"] == [{"url": "http://127.0.0.1:8188", "reachable": False, "busy": False, "state": "down"}]
+    assert body["peers"] == [
+        {"url": "http://127.0.0.1:8188", "reachable": False, "busy": False, "state": "down"}
+    ]
     assert response.json()["omlx"]["reachable"] is True
 
 
@@ -665,7 +693,13 @@ def test_status_comfyui_down_and_omlx_down_are_independent(client, fake):
 def test_status_comfyui_failure_marker_and_helper_wanted(client, fake):
     fake.comfy[8844]["up"] = False
     (fake.engines_home / "comfyui.fail").write_text(
-        json.dumps({"reason": "port 8844 (ComfyUI) is held by StoryPress's ComfyUI (pid 7)", "ts": 5, "count": 2})
+        json.dumps(
+            {
+                "reason": "port 8844 (ComfyUI) is held by StoryPress's ComfyUI (pid 7)",
+                "ts": 5,
+                "count": 2,
+            }
+        )
     )
     (fake.engines_home / "desktop.json").write_text(
         json.dumps({"engines_enabled": True, "helpers": {"comfyui": True}})
@@ -724,8 +758,12 @@ def test_comfyui_queue_lists_jobs_with_the_studio_marker(client, fake):
     fake.comfy[8844]["running"] = ["mine"]
     fake.comfy[8844]["pending"] = ["web1"]
     body = client.get(f"{BASE}/comfyui/queue").json()
-    assert body["running"] == [{"prompt_id": "mine", "number": 0, "state": "running", "studio": {"template": "t"}}]
-    assert body["pending"] == [{"prompt_id": "web1", "number": 10, "state": "pending", "studio": None}]
+    assert body["running"] == [
+        {"prompt_id": "mine", "number": 0, "state": "running", "studio": {"template": "t"}}
+    ]
+    assert body["pending"] == [
+        {"prompt_id": "web1", "number": 10, "state": "pending", "studio": None}
+    ]
 
 
 def test_comfyui_queue_unreachable_is_502(client, fake):
@@ -736,7 +774,10 @@ def test_comfyui_queue_unreachable_is_502(client, fake):
 def test_comfyui_queue_uncertain_is_502_with_its_own_message(client, fake):
     fake.comfy[8844]["queue_fault"] = "http"
     response = client.get(f"{BASE}/comfyui/queue")
-    assert response.status_code == 502 and response.json()["detail"] == "ComfyUI did not report its queue."
+    assert (
+        response.status_code == 502
+        and response.json()["detail"] == "ComfyUI did not report its queue."
+    )
     assert client.post(f"{BASE}/comfyui/free").status_code == 502
     assert not any(c[1] == "POST" for c in fake.comfy_calls)
 
@@ -755,7 +796,9 @@ def test_cancel_deletes_a_pending_job(client, fake):
     fake.comfy[8844]["pending"] = ["web1"]
     response = client.post(f"{BASE}/comfyui/queue/cancel", json = {"prompt_id": "web1"})
     assert response.json() == {"cancelled": "web1", "state": "pending"}
-    assert [c for c in fake.comfy_calls if c[1] == "POST"] == [(8844, "POST", "/queue", {"delete": ["web1"]})]
+    assert [c for c in fake.comfy_calls if c[1] == "POST"] == [
+        (8844, "POST", "/queue", {"delete": ["web1"]})
+    ]
 
 
 def test_cancel_unknown_job_is_404_and_peer_jobs_are_never_touched(client, fake):
@@ -769,7 +812,13 @@ def test_cancel_unknown_job_is_404_and_peer_jobs_are_never_touched(client, fake)
 
 def test_comfyui_models_lists_the_fixed_folders(client, fake):
     body = client.get(f"{BASE}/comfyui/models").json()
-    assert list(body["folders"]) == ["diffusion_models", "checkpoints", "text_encoders", "vae", "loras"]
+    assert list(body["folders"]) == [
+        "diffusion_models",
+        "checkpoints",
+        "text_encoders",
+        "vae",
+        "loras",
+    ]
     assert body["folders"]["diffusion_models"] == ["qwen.safetensors"]
     assert body["folders"]["loras"] == ["a.safetensors"] and body["folders"]["vae"] == []
 

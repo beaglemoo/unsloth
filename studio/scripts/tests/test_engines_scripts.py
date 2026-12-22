@@ -24,15 +24,21 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 ENGINES = SCRIPTS / "engines"
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="the engine scripts are macOS only")
+pytestmark = pytest.mark.skipif(
+    sys.platform != "darwin", reason = "the engine scripts are macOS only"
+)
 
 
-def run(cmd, env_extra=None, **kw):
+def run(
+    cmd,
+    env_extra = None,
+    **kw,
+):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("UNSLOTH_", "ENGINES_"))}
     # the legacy ds4 migration probes a launcher URL: never let a test reach the real :8001
     env["LEGACY_DS4_URL"] = "http://127.0.0.1:9"
     env.update(env_extra or {})
-    return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60, **kw)
+    return subprocess.run(cmd, capture_output = True, text = True, env = env, timeout = 60, **kw)
 
 
 @pytest.fixture
@@ -52,8 +58,8 @@ def env_for(home, **extra):
     }
 
 
-def fake_python(path: Path, body="echo fake-engine \"$@\"\n"):
-    path.parent.mkdir(parents=True, exist_ok=True)
+def fake_python(path: Path, body = 'echo fake-engine "$@"\n'):
+    path.parent.mkdir(parents = True, exist_ok = True)
     path.write_text("#!/bin/sh\n" + body)
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
@@ -76,11 +82,11 @@ def launch(home, engine, cfg_text, *extra, **env):
     cfg.write_text(cfg_text)
     return run(
         [sys.executable, str(ENGINES / "engines_launch.py"), engine, *extra],
-        env_for(home, UNSLOTH_ENGINES_BUNDLE=str(home / "bundle"), **env),
+        env_for(home, UNSLOTH_ENGINES_BUNDLE = str(home / "bundle"), **env),
     )
 
 
-@pytest.mark.skipif(sys.version_info < (3, 11), reason="engines_launch needs tomllib")
+@pytest.mark.skipif(sys.version_info < (3, 11), reason = "engines_launch needs tomllib")
 class TestEnginesLaunch:
     def test_missing_venv_records_a_failure_and_counts_up(self, home):
         for expected in (1, 2, 3):
@@ -131,7 +137,16 @@ class TestEnginesLaunch:
             import engines_launch as el
         finally:
             sys.path.remove(str(ENGINES))
-        assert [el.backoff_seconds(n) for n in (1, 2, 3, 4, 5, 6, 7, 50)] == [10, 20, 40, 80, 160, 300, 300, 300]
+        assert [el.backoff_seconds(n) for n in (1, 2, 3, 4, 5, 6, 7, 50)] == [
+            10,
+            20,
+            40,
+            80,
+            160,
+            300,
+            300,
+            300,
+        ]
 
     def test_a_malformed_marker_restarts_the_count(self, home):
         (home / "omlx.fail").write_text("garbage")
@@ -139,15 +154,21 @@ class TestEnginesLaunch:
         assert read_fail(home, "omlx")["count"] == 1
 
 
-def comfy_layout(home, main=True):
+def comfy_layout(home, main = True):
     """A fake ComfyUI runtime: a python that echoes its argv, and src/main.py."""
     fake_python(home / "comfyui" / "bin" / "python")
     if main:
-        (home / "comfyui" / "src").mkdir(parents=True, exist_ok=True)
+        (home / "comfyui" / "src").mkdir(parents = True, exist_ok = True)
         (home / "comfyui" / "src" / "main.py").write_text("")
 
 
-def comfy_cfg(home, port=18844, models=None, host=None, extra=""):
+def comfy_cfg(
+    home,
+    port = 18844,
+    models = None,
+    host = None,
+    extra = "",
+):
     lines = ["[comfyui]", f"port = {port}", f'data_dir = "{home}/data"']
     if host:
         lines.append(f'host = "{host}"')
@@ -186,27 +207,40 @@ def listen_as(marker_arg, tmp_path):
         "s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen()\n"
         "print(s.getsockname()[1], flush=True); time.sleep(60)\n"
     )
-    proc = subprocess.Popen([sys.executable, "listener.py", marker_arg], cwd=tmp_path, stdout=subprocess.PIPE, text=True)
+    proc = subprocess.Popen(
+        [sys.executable, "listener.py", marker_arg], cwd = tmp_path, stdout = subprocess.PIPE, text = True
+    )
     return proc, int(proc.stdout.readline())
 
 
-@pytest.mark.skipif(sys.version_info < (3, 11), reason="engines_launch needs tomllib")
+@pytest.mark.skipif(sys.version_info < (3, 11), reason = "engines_launch needs tomllib")
 class TestComfyuiLaunch:
     def test_print_shows_the_argv_cwd_and_env_and_writes_nothing(self, home):
         comfy_layout(home)
-        result = launch(home, "comfyui", comfy_cfg(home, models=[str(home / "models")]), "--print")
+        result = launch(home, "comfyui", comfy_cfg(home, models = [str(home / "models")]), "--print")
         assert result.returncode == 0, result.stderr
         shown = json.loads(result.stdout)
         src = home / "comfyui" / "src"
         assert shown["argv"] == [
-            str(home / "comfyui" / "bin" / "python"), str(src / "main.py"),
-            "--listen", "127.0.0.1", "--port", "18844",
-            "--base-directory", str(home / "data"),
-            "--extra-model-paths-config", str(home / "data" / "extra_model_paths.unsloth.yaml"),
-            "--disable-auto-launch", "--lowvram", "--offline",
+            str(home / "comfyui" / "bin" / "python"),
+            str(src / "main.py"),
+            "--listen",
+            "127.0.0.1",
+            "--port",
+            "18844",
+            "--base-directory",
+            str(home / "data"),
+            "--extra-model-paths-config",
+            str(home / "data" / "extra_model_paths.unsloth.yaml"),
+            "--disable-auto-launch",
+            "--lowvram",
+            "--offline",
         ]
         assert shown["cwd"] == str(src)
-        assert shown["env"]["PYTORCH_ENABLE_MPS_FALLBACK"] == "1" and shown["env"]["COMFYUI_TEST"] == "1"
+        assert (
+            shown["env"]["PYTORCH_ENABLE_MPS_FALLBACK"] == "1"
+            and shown["env"]["COMFYUI_TEST"] == "1"
+        )
         assert not (home / "data").exists() and not (home / "comfyui.fail").exists()
 
     def test_the_default_data_dir_is_under_the_engines_home(self, home):
@@ -217,7 +251,7 @@ class TestComfyuiLaunch:
 
     def test_yaml_for_zero_dirs_is_an_empty_mapping(self, home):
         comfy_layout(home)
-        result = launch(home, "comfyui", comfy_cfg(home, models=[]))
+        result = launch(home, "comfyui", comfy_cfg(home, models = []))
         assert result.returncode == 0, result.stderr
         text = (home / "data" / "extra_model_paths.unsloth.yaml").read_text()
         assert text.splitlines()[1:] == ["{}"]  # an empty file would load as None and crash ComfyUI
@@ -228,7 +262,7 @@ class TestComfyuiLaunch:
         comfy_layout(home)
         models = home.parent / "weights"
         models.mkdir()
-        assert launch(home, "comfyui", comfy_cfg(home, models=[str(models)])).returncode == 0
+        assert launch(home, "comfyui", comfy_cfg(home, models = [str(models)])).returncode == 0
         text = (home / "data" / "extra_model_paths.unsloth.yaml").read_text()
         assert text.splitlines()[1:] == [
             "unsloth_shared_0:",
@@ -252,7 +286,7 @@ class TestComfyuiLaunch:
         comfy_layout(home)
         a, b = home.parent / "a", home.parent / "b"
         a.mkdir(), b.mkdir()
-        assert launch(home, "comfyui", comfy_cfg(home, models=[str(a), str(b)])).returncode == 0
+        assert launch(home, "comfyui", comfy_cfg(home, models = [str(a), str(b)])).returncode == 0
         config = yaml.safe_load((home / "data" / "extra_model_paths.unsloth.yaml").read_text())
         assert list(config) == ["unsloth_shared_0", "unsloth_shared_1"]
         for name, base in zip(config, (a, b)):
@@ -265,14 +299,14 @@ class TestComfyuiLaunch:
 
     def test_a_tilde_in_model_dirs_is_expanded_before_it_is_written(self, home):
         comfy_layout(home)
-        assert launch(home, "comfyui", comfy_cfg(home, models=["~/nowhere"])).returncode == 0
+        assert launch(home, "comfyui", comfy_cfg(home, models = ["~/nowhere"])).returncode == 0
         text = (home / "data" / "extra_model_paths.unsloth.yaml").read_text()
         assert f'base_path: "{Path.home()}/nowhere"' in text
 
     def test_a_missing_model_dir_warns_and_still_execs(self, home):
         comfy_layout(home)
         gone = home.parent / "not-there"
-        result = launch(home, "comfyui", comfy_cfg(home, models=[str(gone)]))
+        result = launch(home, "comfyui", comfy_cfg(home, models = [str(gone)]))
         assert result.returncode == 0, result.stderr
         assert "model dir not found" in result.stderr and str(gone) in result.stderr
         assert "fake-engine" in result.stdout and "--extra-model-paths-config" in result.stdout
@@ -282,7 +316,7 @@ class TestComfyuiLaunch:
     @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.5", "::"])
     def test_a_non_loopback_host_writes_the_marker(self, home, host):
         comfy_layout(home)
-        result = launch(home, "comfyui", comfy_cfg(home, host=host, models=[]))
+        result = launch(home, "comfyui", comfy_cfg(home, host = host, models = []))
         assert result.returncode == 78
         assert "not loopback" in read_fail(home, "comfyui")["reason"]
         assert not (home / "data").exists()
@@ -290,7 +324,7 @@ class TestComfyuiLaunch:
     @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
     def test_loopback_hosts_are_accepted(self, home, host):
         comfy_layout(home)
-        result = launch(home, "comfyui", comfy_cfg(home, host=host, models=[]), "--print")
+        result = launch(home, "comfyui", comfy_cfg(home, host = host, models = []), "--print")
         assert result.returncode == 0, result.stderr
         argv = json.loads(result.stdout)["argv"]
         assert argv[argv.index("--listen") + 1] == host
@@ -299,13 +333,16 @@ class TestComfyuiLaunch:
         comfy_layout(home)
         holder, port = listen_as("StoryPressRuntime/ComfyUI/main.py", home.parent)
         try:
-            result = launch(home, "comfyui", comfy_cfg(home, port=port, models=[]))
+            result = launch(home, "comfyui", comfy_cfg(home, port = port, models = []))
         finally:
             holder.kill()
             holder.wait()
         assert result.returncode == 78
         fail = read_fail(home, "comfyui")
-        assert f"port {port} (ComfyUI) is held by StoryPress's ComfyUI (pid {holder.pid})" in fail["reason"]
+        assert (
+            f"port {port} (ComfyUI) is held by StoryPress's ComfyUI (pid {holder.pid})"
+            in fail["reason"]
+        )
         assert "stop it or change [comfyui] port" in fail["reason"]
         assert not (home / "data").exists()
 
@@ -313,7 +350,7 @@ class TestComfyuiLaunch:
         comfy_layout(home)
         holder, port = listen_as("some-other-service", home.parent)
         try:
-            result = launch(home, "comfyui", comfy_cfg(home, port=port, models=[]))
+            result = launch(home, "comfyui", comfy_cfg(home, port = port, models = []))
         finally:
             holder.kill()
             holder.wait()
@@ -337,7 +374,7 @@ class TestComfyuiLaunch:
         comfy_layout(home)
         holder, port = listen_as("some-other-service", home.parent)
         try:
-            result = launch(home, "comfyui", comfy_cfg(home, port=port, models=[]), "--print")
+            result = launch(home, "comfyui", comfy_cfg(home, port = port, models = []), "--print")
         finally:
             holder.kill()
             holder.wait()
@@ -345,19 +382,19 @@ class TestComfyuiLaunch:
 
     @pytest.mark.parametrize("what", ["python", "main"])
     def test_a_missing_venv_or_source_writes_the_marker(self, home, what):
-        comfy_layout(home, main=what != "main")
+        comfy_layout(home, main = what != "main")
         if what == "python":
             (home / "comfyui" / "bin" / "python").unlink()
-        result = launch(home, "comfyui", comfy_cfg(home, models=[]))
+        result = launch(home, "comfyui", comfy_cfg(home, models = []))
         assert result.returncode == 78
         reason = read_fail(home, "comfyui")["reason"]
         assert "ComfyUI venv missing" in reason and "build-engines-mac.sh" in reason
 
     def test_a_successful_start_clears_the_marker(self, home):
         comfy_layout(home)
-        launch(home, "comfyui", comfy_cfg(home, host="0.0.0.0", models=[]))
+        launch(home, "comfyui", comfy_cfg(home, host = "0.0.0.0", models = []))
         assert read_fail(home, "comfyui")["count"] == 1
-        result = launch(home, "comfyui", comfy_cfg(home, models=[]))
+        result = launch(home, "comfyui", comfy_cfg(home, models = []))
         assert result.returncode == 0, result.stderr
         assert not (home / "comfyui.fail").exists()
         assert "fake-engine" in result.stdout
@@ -366,7 +403,7 @@ class TestComfyuiLaunch:
         with ipv6_listener_port():  # skips when ::1 is unusable here
             pass
         comfy_layout(home)
-        result = launch(home, "comfyui", comfy_cfg(home, host="::1", port=free_port(), models=[]))
+        result = launch(home, "comfyui", comfy_cfg(home, host = "::1", port = free_port(), models = []))
         assert result.returncode == 0, result.stderr
         assert "--listen ::1" in result.stdout and "Traceback" not in result.stderr
         assert not (home / "comfyui.fail").exists()
@@ -374,29 +411,47 @@ class TestComfyuiLaunch:
     def test_an_ipv6_loopback_host_with_a_busy_port_writes_the_marker(self, home):
         comfy_layout(home)
         with ipv6_listener_port() as (sock, port):
-            result = launch(home, "comfyui", comfy_cfg(home, host="::1", port=port, models=[]))
+            result = launch(home, "comfyui", comfy_cfg(home, host = "::1", port = port, models = []))
             assert sock.fileno() != -1
         assert result.returncode == 78 and "Traceback" not in result.stderr
         assert f"port {port} (ComfyUI)" in read_fail(home, "comfyui")["reason"]
 
     def test_an_unresolvable_host_is_a_failure_marker_not_a_traceback(self, home):
         fake_python(home / "omlx" / "bin" / "python")
-        result = launch(home, "omlx", f'[omlx]\nport = {free_port()}\nhost = "no-such-host.invalid"\n')
+        result = launch(
+            home, "omlx", f'[omlx]\nport = {free_port()}\nhost = "no-such-host.invalid"\n'
+        )
         assert result.returncode == 78 and "Traceback" not in result.stderr
         assert "cannot check whether port" in read_fail(home, "omlx")["reason"]
 
-    @pytest.mark.parametrize("extra", [
-        ["--listen"], ["--listen", "0.0.0.0"], ["--listen=0.0.0.0"], ["--lis", "::"], ["--l"],
-        ["--port", "9"], ["--port=9"], ["--po", "9"],
-        ["--tls-keyfile", "k"], ["--tls-certfile=c"], ["--tls-k", "k"],
-        ["--enable-cors-header"], ["--enable-cors-header=*"], ["--enable-cors", "*"],
-        ["--base-directory", "/x"], ["--base-dir=/x"],
-        ["--lowvram", "--listen 0.0.0.0"],
-    ])
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            ["--listen"],
+            ["--listen", "0.0.0.0"],
+            ["--listen=0.0.0.0"],
+            ["--lis", "::"],
+            ["--l"],
+            ["--port", "9"],
+            ["--port=9"],
+            ["--po", "9"],
+            ["--tls-keyfile", "k"],
+            ["--tls-certfile=c"],
+            ["--tls-k", "k"],
+            ["--enable-cors-header"],
+            ["--enable-cors-header=*"],
+            ["--enable-cors", "*"],
+            ["--base-directory", "/x"],
+            ["--base-dir=/x"],
+            ["--lowvram", "--listen 0.0.0.0"],
+        ],
+    )
     def test_extra_args_cannot_override_the_binding_flags(self, home, extra):
         comfy_layout(home)
         args = ", ".join(json.dumps(a) for a in extra)
-        cfg = comfy_cfg(home, models=[]).replace('extra_args = ["--lowvram", "--offline"]', f"extra_args = [{args}]")
+        cfg = comfy_cfg(home, models = []).replace(
+            'extra_args = ["--lowvram", "--offline"]', f"extra_args = [{args}]"
+        )
         result = launch(home, "comfyui", cfg)
         assert result.returncode == 78 and "fake-engine" not in result.stdout
         reason = read_fail(home, "comfyui")["reason"]
@@ -406,18 +461,20 @@ class TestComfyuiLaunch:
     def test_the_default_extra_args_and_harmless_flags_are_accepted(self, home):
         comfy_layout(home)
         extra = '["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--preview-method", "auto"]'
-        cfg = comfy_cfg(home, models=[]).replace('["--lowvram", "--offline"]', extra)
+        cfg = comfy_cfg(home, models = []).replace('["--lowvram", "--offline"]', extra)
         result = launch(home, "comfyui", cfg, "--print")
         assert result.returncode == 0, result.stderr
 
     def test_print_also_rejects_an_overriding_flag_without_a_marker(self, home):
         comfy_layout(home)
-        cfg = comfy_cfg(home, models=[]).replace('["--lowvram", "--offline"]', '["--listen"]')
+        cfg = comfy_cfg(home, models = []).replace('["--lowvram", "--offline"]', '["--listen"]')
         result = launch(home, "comfyui", cfg, "--print")
         assert result.returncode == 78 and "extra_args sets" in result.stderr
         assert not (home / "comfyui.fail").exists()
 
-    @pytest.mark.parametrize("extra", [["--port", "9"], ["--host=0.0.0.0"], ["--base-path", "/x"], ["--por=9"]])
+    @pytest.mark.parametrize(
+        "extra", [["--port", "9"], ["--host=0.0.0.0"], ["--base-path", "/x"], ["--por=9"]]
+    )
     def test_omlx_extra_args_cannot_override_the_launchers_flags_either(self, home, extra):
         fake_python(home / "omlx" / "bin" / "python")
         args = ", ".join(json.dumps(a) for a in extra)
@@ -427,7 +484,9 @@ class TestComfyuiLaunch:
 
     def test_omlx_keeps_accepting_its_other_extra_args(self, home):
         fake_python(home / "omlx" / "bin" / "python")
-        result = launch(home, "omlx", f'[omlx]\nport = {free_port()}\nextra_args = ["--log-level", "debug"]\n')
+        result = launch(
+            home, "omlx", f'[omlx]\nport = {free_port()}\nextra_args = ["--log-level", "debug"]\n'
+        )
         assert result.returncode == 0, result.stderr
         assert "--log-level debug" in result.stdout
 
@@ -511,18 +570,27 @@ def migrate(home_dir, snippet, **env):
     )
 
 
-def make_app(path: Path, marker="x", cli=None):
+def make_app(
+    path: Path,
+    marker = "x",
+    cli = None,
+):
     """A fake bundle. cli: None = no executable, "cli" = an unsloth-studio that supports
     `--engine-helpers` (fakes/fake-unsloth-studio), "old" = one that does not and would start the
     GUI for any argument (it logs gui-started)."""
-    (path / "Contents").mkdir(parents=True)
+    (path / "Contents").mkdir(parents = True)
     (path / "Contents" / "marker").write_text(marker)
     if cli is None:
         return
     binary = path / "Contents" / "MacOS" / "unsloth-studio"
     binary.parent.mkdir()
     if cli == "cli":
-        binary.write_text((FAKES / "fake-unsloth-studio").read_text(encoding = "utf-8").replace("__FAKES__", str(FAKES)), encoding = "utf-8")
+        binary.write_text(
+            (FAKES / "fake-unsloth-studio")
+            .read_text(encoding = "utf-8")
+            .replace("__FAKES__", str(FAKES)),
+            encoding = "utf-8",
+        )
     else:
         binary.write_text('#!/bin/bash\necho gui-started >>"${FAKE_LC:-/dev/null}"\n')
     binary.chmod(0o755)
@@ -537,7 +605,9 @@ def test_rollback_moves_the_retired_apps_back(tmp_path):
     result = migrate(tmp_path, "restore_retired_apps")
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "Apps" / "oMLX.app" / "Contents" / "marker").read_text() == "omlx"
-    assert (tmp_path / "Applications" / "EngineBar.app" / "Contents" / "marker").read_text() == "bar"
+    assert (
+        tmp_path / "Applications" / "EngineBar.app" / "Contents" / "marker"
+    ).read_text() == "bar"
     assert not (retired / "oMLX.app").exists() and not (retired / "EngineBar.app").exists()
     # idempotent: a second run keeps what is in place and does not complain about the empty folder
     again = migrate(tmp_path, "restore_retired_apps")
@@ -567,7 +637,7 @@ def test_rollback_dry_run_changes_nothing_and_warns_when_nothing_is_retired(tmp_
 def test_the_latest_state_dir_ignores_retired_apps(tmp_path):
     root = tmp_path / ".unsloth" / "engines" / "migration"
     for name in ("20261001-101010", "20261003-120000", "retired-apps"):
-        (root / name).mkdir(parents=True)
+        (root / name).mkdir(parents = True)
     result = migrate(tmp_path, "latest_state_dir")
     assert result.stdout.strip().endswith("migration/20261003-120000")
 
@@ -578,13 +648,21 @@ def test_the_latest_state_dir_ignores_retired_apps(tmp_path):
 def build_fn(home, snippet, **env):
     """Source build-engines-mac.sh (its main is guarded) against a scratch engines home."""
     return run(
-        ["bash", "-c", f'set -euo pipefail; . "{SCRIPTS}/build-engines-mac.sh"; mkdir -p "$ENGINES_HOME"; touch "$MARKER"; {snippet}'],
+        [
+            "bash",
+            "-c",
+            f'set -euo pipefail; . "{SCRIPTS}/build-engines-mac.sh"; mkdir -p "$ENGINES_HOME"; touch "$MARKER"; {snippet}',
+        ],
         {"UNSLOTH_ENGINES_HOME": str(home), **env},
     )
 
 
-def make_venv(path: Path, version: str, staged=None):
-    fake_python(path / "bin" / "python", f'echo {version}\n')
+def make_venv(
+    path: Path,
+    version: str,
+    staged = None,
+):
+    fake_python(path / "bin" / "python", f"echo {version}\n")
     (path / "VERSION").write_text(version)
     # an entry point whose shebang names the build location, as pip writes it
     script = path / "bin" / "omlx"
@@ -596,26 +674,37 @@ def make_venv(path: Path, version: str, staged=None):
 
 
 def marker(home):
-    return dict(line.split("=", 1) for line in (home / ".provisioned").read_text().splitlines() if "=" in line)
+    return dict(
+        line.split("=", 1)
+        for line in (home / ".provisioned").read_text().splitlines()
+        if "=" in line
+    )
 
 
 def test_swap_waits_while_an_engine_runs_from_the_venv(home):
     make_venv(home / "omlx", "old")
     (home / ".provisioned").write_text("omlx=old-key\n")
     make_venv(home / "omlx.new", "new", ["omlx", "new-key"])
-    result = build_fn(home, 'venv_in_use() { return 0; }; swap_venv "$ENGINES_HOME/omlx"; echo pending=$PENDING_SWAPS')
+    result = build_fn(
+        home,
+        'venv_in_use() { return 0; }; swap_venv "$ENGINES_HOME/omlx"; echo pending=$PENDING_SWAPS',
+    )
     assert result.returncode == 0
     assert "pending=1" in result.stdout and "update-engines-mac.sh" in result.stdout
     assert (home / "omlx" / "VERSION").read_text() == "old" and (home / "omlx.new").exists()
     assert marker(home) == {"omlx": "old-key"}  # never written before the swap succeeded
-    forced = build_fn(home, 'venv_in_use() { return 0; }; swap_venv "$ENGINES_HOME/omlx"', FORCE_REPLACE_RUNNING="1")
+    forced = build_fn(
+        home,
+        'venv_in_use() { return 0; }; swap_venv "$ENGINES_HOME/omlx"',
+        FORCE_REPLACE_RUNNING = "1",
+    )
     assert forced.returncode == 0 and (home / "omlx" / "VERSION").read_text() == "new"
 
 
 def test_swap_only_fails_while_an_engine_runs(home):
     make_venv(home / "omlx", "old")
     make_venv(home / "omlx.new", "new", ["omlx", "k"])
-    result = build_fn(home, 'venv_in_use() { return 0; }; MODE=swap; main')
+    result = build_fn(home, "venv_in_use() { return 0; }; MODE=swap; main")
     assert result.returncode != 0 and "not swapped" in result.stderr
 
 
@@ -639,7 +728,10 @@ def test_rollback_restores_the_old_venv_and_markers(home):
     make_venv(home / "omlx", "old")
     (home / ".provisioned").write_text("omlx=old-key\nomlx_kernels=1\n")
     make_venv(home / "omlx.new", "new", ["omlx", "new-key", "omlx_kernels=0"])
-    assert build_fn(home, 'venv_in_use() { return 1; }; swap_venv "$ENGINES_HOME/omlx"').returncode == 0
+    assert (
+        build_fn(home, 'venv_in_use() { return 1; }; swap_venv "$ENGINES_HOME/omlx"').returncode
+        == 0
+    )
     result = build_fn(home, 'venv_in_use() { return 1; }; rollback_venv "$ENGINES_HOME/omlx"')
     assert result.returncode == 0, result.stderr
     assert (home / "omlx" / "VERSION").read_text() == "old"
@@ -652,8 +744,19 @@ def test_rollback_restores_the_old_venv_and_markers(home):
 
 def git(cwd, *args):
     subprocess.run(
-        ["git", "-c", "protocol.file.allow=always", "-c", "user.email=t@t", "-c", "user.name=t", *args],
-        cwd=cwd, check=True, capture_output=True,
+        [
+            "git",
+            "-c",
+            "protocol.file.allow=always",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            *args,
+        ],
+        cwd = cwd,
+        check = True,
+        capture_output = True,
     )
 
 
@@ -662,13 +765,13 @@ def repo_with_submodules(tmp_path):
     subs = tmp_path / "subs"
     for name in ("omlx", "comfyui"):
         d = subs / name
-        d.mkdir(parents=True)
+        d.mkdir(parents = True)
         git(d, "init", "-q", "-b", "main")
         (d / "f").write_text("1")
         git(d, "add", ".")
         git(d, "commit", "-q", "-m", "one")
     repo = tmp_path / "repo"
-    (repo / "studio" / "engines").mkdir(parents=True)
+    (repo / "studio" / "engines").mkdir(parents = True)
     git(repo, "init", "-q", "-b", "main")
     for name in ("omlx", "comfyui"):
         git(repo, "submodule", "add", "-q", str(subs / name), f"studio/engines/{name}")
@@ -677,7 +780,11 @@ def repo_with_submodules(tmp_path):
 
 
 def pins(repo, home, **env):
-    return build_fn(home, f'REPO="{repo}"; ENGINES_SRC="{repo}/studio/engines"; check_submodule_pins; echo pins-ok', **env)
+    return build_fn(
+        home,
+        f'REPO="{repo}"; ENGINES_SRC="{repo}/studio/engines"; check_submodule_pins; echo pins-ok',
+        **env,
+    )
 
 
 def test_pin_check_passes_on_a_clean_pinned_checkout(repo_with_submodules, home):
@@ -729,7 +836,7 @@ def test_unsloth_build_comfyui_0_ignores_the_comfyui_submodule(repo_with_submodu
         (sub / "f").write_text("dirty")
     else:
         git(repo_with_submodules, "submodule", "deinit", "-f", "studio/engines/comfyui")
-    skipped = pins(repo_with_submodules, home, UNSLOTH_BUILD_COMFYUI="0")
+    skipped = pins(repo_with_submodules, home, UNSLOTH_BUILD_COMFYUI = "0")
     assert skipped.returncode == 0 and "pins-ok" in skipped.stdout, skipped.stderr
     assert pins(repo_with_submodules, home).returncode != 0
 
@@ -752,7 +859,10 @@ def test_init_submodules_initialises_and_reads_both_commits(repo_with_submodules
 
 def test_the_submodule_list_follows_unsloth_build_comfyui(home):
     assert build_fn(home, 'echo "${ENGINE_SUBMODULES[*]}"').stdout.strip() == "omlx comfyui"
-    assert build_fn(home, 'echo "${ENGINE_SUBMODULES[*]}"', UNSLOTH_BUILD_COMFYUI="0").stdout.strip() == "omlx"
+    assert (
+        build_fn(home, 'echo "${ENGINE_SUBMODULES[*]}"', UNSLOTH_BUILD_COMFYUI = "0").stdout.strip()
+        == "omlx"
+    )
 
 
 # --- update-engines-mac.sh against fake engines and a fake launchctl ----------------------------
@@ -767,7 +877,7 @@ class Rig:
         self.lc = tmp_path / "lc"
         self.lc.mkdir()
         self.app = tmp_path / "helper-app" / "Unsloth.app"
-        make_app(self.app, "helper", cli="cli")
+        make_app(self.app, "helper", cli = "cli")
         self.omlx_port = free_port()
         self.comfyui_port = free_port()
         self.ds4_port = free_port()
@@ -832,9 +942,15 @@ class Rig:
         # call set_desktop.
         self.set_desktop("always")
         # the helpers start registered, as after the Settings toggle
-        assert run([str(self.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "register"], self.env).returncode == 0
+        assert (
+            run(
+                [str(self.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "register"],
+                self.env,
+            ).returncode
+            == 0
+        )
         self.wait_up()
-        (self.lc / "calls.log").unlink(missing_ok=True)
+        (self.lc / "calls.log").unlink(missing_ok = True)
 
     def add_comfyui(self):
         """A live ComfyUI venv (venv + src) with its marker. The updater's smoke test is the fake
@@ -844,7 +960,11 @@ class Rig:
             fh.write("comfyui=old-ckey\n")
         self.env["COMFYUI_CHECK"] = str(FAKES / "fake-comfyui-check")
 
-    def start_legacy_ds4(self, busy=False, starting=False):
+    def start_legacy_ds4(
+        self,
+        busy = False,
+        starting = False,
+    ):
         """The ds4 helper a pre-removal app registered: a job in launchd answering /admin/status."""
         import time
         import urllib.request
@@ -856,14 +976,22 @@ class Rig:
         label = "ai.unsloth.studio.ds4"
         # detached like the fake CLI starts engines, so a kill is reaped by init and `kill -0` ends
         subprocess.run(
-            ["bash", "-c", '"$FAKE_PY" "$0/fake_engine.py" ds4 "$FAKE_HOME" "$FAKE_DS4_PORT" >/dev/null 2>&1 & echo $! >"$FAKE_LC/$1.pid"; echo $! >>"$FAKE_LC/spawned.pids"; disown', str(FAKES), label],
-            env={**os.environ, **self.env},
-            check=True,
+            [
+                "bash",
+                "-c",
+                '"$FAKE_PY" "$0/fake_engine.py" ds4 "$FAKE_HOME" "$FAKE_DS4_PORT" >/dev/null 2>&1 & echo $! >"$FAKE_LC/$1.pid"; echo $! >>"$FAKE_LC/spawned.pids"; disown',
+                str(FAKES),
+                label,
+            ],
+            env = {**os.environ, **self.env},
+            check = True,
         )
         (self.lc / f"registered.{label}").touch()
         for _ in range(100):
             try:
-                urllib.request.urlopen(f"http://127.0.0.1:{self.ds4_port}/admin/status", timeout=1).read()
+                urllib.request.urlopen(
+                    f"http://127.0.0.1:{self.ds4_port}/admin/status", timeout = 1
+                ).read()
                 break
             except OSError:
                 time.sleep(0.1)
@@ -871,7 +999,13 @@ class Rig:
     def launchctl(self, *args):
         return run([str(FAKES / "fake-launchctl"), *args], self.env)
 
-    def set_desktop(self, lifetime, enabled=True, path=None, helpers=None):
+    def set_desktop(
+        self,
+        lifetime,
+        enabled = True,
+        path = None,
+        helpers = None,
+    ):
         """desktop.json as the app writes it: engine_lifetime, engines_enabled (None omits it) and the
         per-engine `helpers` choices (None omits them: oMLX on, ComfyUI off)."""
         body = {"engine_lifetime": lifetime}
@@ -883,24 +1017,39 @@ class Rig:
 
     def enable_comfyui(self):
         """The user turned ComfyUI on (desktop.json helpers.comfyui) and registered it, like the app."""
-        self.set_desktop("always", helpers={"omlx": True, "comfyui": True})
-        assert run([str(self.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "register", "comfyui"], self.env).returncode == 0
+        self.set_desktop("always", helpers = {"omlx": True, "comfyui": True})
+        assert (
+            run(
+                [
+                    str(self.app / "Contents/MacOS/unsloth-studio"),
+                    "--engine-helpers",
+                    "register",
+                    "comfyui",
+                ],
+                self.env,
+            ).returncode
+            == 0
+        )
         self.wait_up()
-        (self.lc / "calls.log").unlink(missing_ok=True)
+        (self.lc / "calls.log").unlink(missing_ok = True)
         self.labels = ("ai.unsloth.studio.omlx", "ai.unsloth.studio.comfyui")
 
     def set_app_running(self, running):
         flag = self.lc / "app-running"
-        flag.touch() if running else flag.unlink(missing_ok=True)
+        flag.touch() if running else flag.unlink(missing_ok = True)
 
-    def fork_env(self, extra=None):
+    def fork_env(self, extra = None):
         """The environment for sourcing build-fork-mac.sh: the helpers belong to INSTALLED_APP.
         UNSLOTH_ENGINES_HOME stays, so desktop.json is the rig's and never the real one."""
         env = {k: v for k, v in self.env.items() if k != "HELPER_APP"}
         return {**env, **(extra or {})}
 
     def cli_calls(self):
-        return [c for c in self.calls() if c.startswith("engine-helpers ") and c != "engine-helpers status"]
+        return [
+            c
+            for c in self.calls()
+            if c.startswith("engine-helpers ") and c != "engine-helpers status"
+        ]
 
     def wait_up(self):
         import time
@@ -912,7 +1061,7 @@ class Rig:
         for url in urls:
             for _ in range(100):
                 try:
-                    urllib.request.urlopen(url, timeout=1).read()
+                    urllib.request.urlopen(url, timeout = 1).read()
                     break
                 except OSError:
                     time.sleep(0.1)
@@ -921,7 +1070,11 @@ class Rig:
         return run(["bash", str(UPDATE), "--yes", *args], {**self.env, **env})
 
     def calls(self):
-        return (self.lc / "calls.log").read_text().splitlines() if (self.lc / "calls.log").exists() else []
+        return (
+            (self.lc / "calls.log").read_text().splitlines()
+            if (self.lc / "calls.log").exists()
+            else []
+        )
 
     def loaded(self, label):
         return self.launchctl("print", f"gui/501/{label}").returncode == 0
@@ -970,7 +1123,7 @@ def rig(tmp_path, home):
 
 def test_update_swaps_the_venv_with_the_helpers_stopped_for_the_swap_only(rig):
     (rig.home / "omlx-loaded").write_text("1")
-    result = rig.update(STAGE_VERSION="new")
+    result = rig.update(STAGE_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert (rig.home / "omlx" / "VERSION").read_text() == "new"
     assert (rig.home / "omlx.old" / "VERSION").read_text() == "old"
@@ -993,24 +1146,35 @@ def test_update_swaps_the_venv_with_the_helpers_stopped_for_the_swap_only(rig):
 
 def assert_no_launchd_start(rig):
     """macOS refuses launchctl bootstrap of an SMAppService helper: nothing may depend on it."""
-    assert not any(c.startswith(("launchctl bootstrap", "launchctl kickstart")) for c in rig.calls())
+    assert not any(
+        c.startswith(("launchctl bootstrap", "launchctl kickstart")) for c in rig.calls()
+    )
     assert "gui-started" not in rig.calls()
 
 
 def helpers_touched(rig):
-    return [c for c in rig.calls() if c.startswith("launchctl bootout") or c.startswith(("engine-helpers unregister", "engine-helpers register", "engine-helpers restart"))]
+    return [
+        c
+        for c in rig.calls()
+        if c.startswith("launchctl bootout")
+        or c.startswith(
+            ("engine-helpers unregister", "engine-helpers register", "engine-helpers restart")
+        )
+    ]
 
 
 def test_update_with_nothing_staged_does_not_touch_the_helpers(rig):
-    result = rig.update(STAGE_VERSION="none")
+    result = rig.update(STAGE_VERSION = "none")
     assert result.returncode == 0 and "nothing to do" in result.stdout
     assert helpers_touched(rig) == []
 
 
 def test_update_rolls_back_when_the_new_venv_is_unhealthy(rig):
-    result = rig.update(STAGE_VERSION="bad")
+    result = rig.update(STAGE_VERSION = "bad")
     assert result.returncode != 0
-    assert "rolling back" in result.stdout and "rolled back" in result.stdout, result.stdout + result.stderr
+    assert "rolling back" in result.stdout and "rolled back" in result.stdout, (
+        result.stdout + result.stderr
+    )
     assert (rig.home / "omlx" / "VERSION").read_text() == "old"
     assert (rig.home / "omlx.failed" / "VERSION").read_text() == "bad"
     assert marker(rig.home) == {"omlx": "old-key", "omlx_kernels": "1"}
@@ -1022,12 +1186,14 @@ def test_update_restarts_the_helpers_when_the_swap_cannot_happen(rig):
     # swap guard refuses, and the update must still bring the helpers back with the venv untouched
     stray = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)", f"{rig.home}/omlx/bin/python"],
-        cwd=rig.home / "omlx" / "bin",
+        cwd = rig.home / "omlx" / "bin",
     )
     try:
         before = (rig.home / ".provisioned").read_text()
-        result = rig.update(STAGE_VERSION="new")
-        assert result.returncode != 0 and "not swapped" in result.stderr, result.stdout + result.stderr
+        result = rig.update(STAGE_VERSION = "new")
+        assert result.returncode != 0 and "not swapped" in result.stderr, (
+            result.stdout + result.stderr
+        )
         assert (rig.home / "omlx" / "VERSION").read_text() == "old"
         assert (rig.home / "omlx.new").exists() and not (rig.home / "omlx.old").exists()
         assert (rig.home / ".provisioned").read_text() == before
@@ -1038,23 +1204,30 @@ def test_update_restarts_the_helpers_when_the_swap_cannot_happen(rig):
 
 
 def test_update_fails_cleanly_when_the_stage_fails(rig):
-    result = rig.update(STAGE_VERSION="fail")
+    result = rig.update(STAGE_VERSION = "fail")
     assert result.returncode != 0
     assert helpers_touched(rig) == []
     assert (rig.home / "omlx" / "VERSION").read_text() == "old"
 
 
 def test_update_reports_when_a_helper_cannot_be_restarted(rig):
-    result = rig.update(STAGE_VERSION="new", FAKE_REGISTER_FAIL="1", FAKE_RESTART_FAIL="1")
+    result = rig.update(STAGE_VERSION = "new", FAKE_REGISTER_FAIL = "1", FAKE_RESTART_FAIL = "1")
     assert result.returncode != 0
     out = result.stderr + result.stdout
     assert "did not restart" in out and "Engines > Engines enabled" in out
     # register, then one restart; never launchctl bootstrap or kickstart
-    assert [c for c in rig.cli_calls() if c != "engine-helpers unregister omlx"][:2] == ["engine-helpers register omlx", "engine-helpers restart omlx"]
+    assert [c for c in rig.cli_calls() if c != "engine-helpers unregister omlx"][:2] == [
+        "engine-helpers register omlx",
+        "engine-helpers restart omlx",
+    ]
     assert_no_launchd_start(rig)
 
 
-def lib_fn(rig, snippet, extra=None):
+def lib_fn(
+    rig,
+    snippet,
+    extra = None,
+):
     """Run a snippet with engines-lib.sh sourced against the rig's fake engines, launchctl and app."""
     prelude = (
         'log() { echo "[t] $*"; }; warn() { echo "[t] warning: $*" >&2; }; '
@@ -1068,7 +1241,10 @@ def lib_fn(rig, snippet, extra=None):
 
 
 def test_helpers_stop_and_start_go_through_the_app_cli(rig):
-    result = lib_fn(rig, 'helpers_stop; echo "owed=${STOPPED_HELPERS[*]}"; helpers_start; echo "owed=${STOPPED_HELPERS[*]-}"')
+    result = lib_fn(
+        rig,
+        'helpers_stop; echo "owed=${STOPPED_HELPERS[*]}"; helpers_start; echo "owed=${STOPPED_HELPERS[*]-}"',
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "owed=ai.unsloth.studio.omlx" in result.stdout
     assert result.stdout.strip().splitlines()[-1] == "owed="
@@ -1088,7 +1264,7 @@ def test_the_cli_is_detected_by_a_status_that_exits_0_with_json(rig):
 
 def test_an_app_without_the_cli_is_never_run_and_falls_back_to_bootout(rig, tmp_path):
     old = tmp_path / "old-app" / "Unsloth.app"
-    make_app(old, "old", cli="old")
+    make_app(old, "old", cli = "old")
     result = lib_fn(rig, "helpers_stop", {"HELPER_APP": str(old)})
     assert result.returncode == 0, result.stdout + result.stderr
     # the old binary would have started its GUI for an unknown flag: it must not even be probed
@@ -1100,7 +1276,9 @@ def test_an_app_without_the_cli_is_never_run_and_falls_back_to_bootout(rig, tmp_
     assert not any(rig.loaded(label) for label in rig.labels)
     # and the old app cannot bring them back: say so, with the manual fallback, and do not call
     # launchctl bootstrap or kickstart
-    started = lib_fn(rig, 'STOPPED_HELPERS=(ai.unsloth.studio.omlx); helpers_start', {"HELPER_APP": str(old)})
+    started = lib_fn(
+        rig, "STOPPED_HELPERS=(ai.unsloth.studio.omlx); helpers_start", {"HELPER_APP": str(old)}
+    )
     assert started.returncode != 0
     assert "no --engine-helpers" in started.stderr and "Engines > Engines enabled" in started.stderr
     assert_no_launchd_start(rig)
@@ -1121,11 +1299,16 @@ def test_a_failing_status_falls_back_to_bootout(rig):
     assert rig.cli_calls() == []
 
 
-def test_a_booted_out_helper_keeps_its_registration_so_register_is_followed_by_restart(rig, tmp_path):
+def test_a_booted_out_helper_keeps_its_registration_so_register_is_followed_by_restart(
+    rig, tmp_path
+):
     # the first install: the old app has no CLI (bootout), the new app starts them again
     old = tmp_path / "old-app" / "Unsloth.app"
-    make_app(old, "old", cli="old")
-    started = lib_fn(rig, f'HELPER_APP="{old}" helpers_stop; test -e "$FAKE_LC/registered.ai.unsloth.studio.omlx"; helpers_start')
+    make_app(old, "old", cli = "old")
+    started = lib_fn(
+        rig,
+        f'HELPER_APP="{old}" helpers_stop; test -e "$FAKE_LC/registered.ai.unsloth.studio.omlx"; helpers_start',
+    )
     assert started.returncode == 0, started.stdout + started.stderr
     assert rig.cli_calls() == ["engine-helpers register omlx", "engine-helpers restart omlx"]
     assert "trying restart" in started.stderr
@@ -1134,7 +1317,11 @@ def test_a_booted_out_helper_keeps_its_registration_so_register_is_followed_by_r
 
 
 def test_a_register_that_does_nothing_and_a_restart_that_fails_leave_a_clear_warning(rig):
-    started = lib_fn(rig, "helpers_stop; helpers_start", {"FAKE_REGISTER_NOOP": "1", "FAKE_RESTART_FAIL": "1", "HELPER_START_WAIT": "1"})
+    started = lib_fn(
+        rig,
+        "helpers_stop; helpers_start",
+        {"FAKE_REGISTER_NOOP": "1", "FAKE_RESTART_FAIL": "1", "HELPER_START_WAIT": "1"},
+    )
     assert started.returncode != 0
     assert "did not restart" in started.stderr and "Engines > Engines enabled" in started.stderr
     assert not any(rig.loaded(label) for label in rig.labels)
@@ -1147,7 +1334,7 @@ def test_helpers_start_with_nothing_owed_does_nothing(rig):
 
 
 def test_helpers_that_are_already_loaded_are_left_alone(rig):
-    result = lib_fn(rig, 'STOPPED_HELPERS=(ai.unsloth.studio.omlx); helpers_start')
+    result = lib_fn(rig, "STOPPED_HELPERS=(ai.unsloth.studio.omlx); helpers_start")
     assert result.returncode == 0 and "already loaded" in result.stdout
     assert rig.cli_calls() == []
 
@@ -1163,15 +1350,22 @@ def test_helpers_stop_with_no_loaded_helper_cleans_legacy_registration(rig):
 def test_helper_dry_run_prints_the_cli_calls_and_changes_nothing(rig):
     result = lib_fn(rig, "DRY=1; helpers_stop; helpers_start")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "--engine-helpers unregister" in result.stdout and "--engine-helpers register" in result.stdout
+    assert (
+        "--engine-helpers unregister" in result.stdout
+        and "--engine-helpers register" in result.stdout
+    )
     assert rig.cli_calls() == []
     assert all(rig.loaded(label) for label in rig.labels)
 
 
 def test_update_dry_run_changes_nothing(rig):
-    result = rig.update("--dry-run", STAGE_VERSION="new")
+    result = rig.update("--dry-run", STAGE_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "[dry-run]" in result.stdout and "--engine-helpers unregister" in result.stdout and "--swap-only" in result.stdout
+    assert (
+        "[dry-run]" in result.stdout
+        and "--engine-helpers unregister" in result.stdout
+        and "--swap-only" in result.stdout
+    )
     assert "--engine-helpers register" in result.stdout
     assert (rig.home / "omlx" / "VERSION").read_text() == "old"
     assert not (rig.home / "omlx.new").exists() and not (rig.home / "omlx.old").exists()
@@ -1185,14 +1379,16 @@ def test_update_dry_run_changes_nothing(rig):
 def test_a_comfyui_only_update_swaps_it_and_never_touches_omlx_or_its_helper(rig):
     rig.add_comfyui()
     (rig.home / "omlx-loaded").write_text("1")
-    result = rig.update(STAGE_COMFYUI_VERSION="new")
+    result = rig.update(STAGE_COMFYUI_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert (rig.home / "comfyui" / "VERSION").read_text() == "new"
     assert (rig.home / "comfyui" / "src" / "main.py").read_text() == "# new\n"
     assert (rig.home / "comfyui.old" / "VERSION").read_text() == "old"
     assert not (rig.home / "comfyui.new").exists()
     assert marker(rig.home) == {"omlx": "old-key", "omlx_kernels": "1", "comfyui": "new-ckey"}
-    assert (rig.home / "omlx" / "VERSION").read_text() == "old" and not (rig.home / "omlx.old").exists()
+    assert (rig.home / "omlx" / "VERSION").read_text() == "old" and not (
+        rig.home / "omlx.old"
+    ).exists()
     calls = rig.calls()
     assert "comfyui-check" in calls and "omlx-unload" not in calls
     assert helpers_touched(rig) == [] and rig.cli_calls() == []
@@ -1202,7 +1398,7 @@ def test_a_comfyui_only_update_swaps_it_and_never_touches_omlx_or_its_helper(rig
 
 def test_an_update_of_both_swaps_both_with_one_helper_bounce(rig):
     rig.add_comfyui()
-    result = rig.update(STAGE_VERSION="new", STAGE_COMFYUI_VERSION="new")
+    result = rig.update(STAGE_VERSION = "new", STAGE_COMFYUI_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert (rig.home / "omlx" / "VERSION").read_text() == "new"
     assert (rig.home / "comfyui" / "VERSION").read_text() == "new"
@@ -1214,9 +1410,11 @@ def test_an_update_of_both_swaps_both_with_one_helper_bounce(rig):
 
 def test_a_failed_comfyui_smoke_test_rolls_both_venvs_back(rig):
     rig.add_comfyui()
-    result = rig.update(STAGE_VERSION="new", STAGE_COMFYUI_VERSION="bad")
+    result = rig.update(STAGE_VERSION = "new", STAGE_COMFYUI_VERSION = "bad")
     assert result.returncode != 0
-    assert "rolling back" in result.stdout and "rolled back" in result.stdout, result.stdout + result.stderr
+    assert "rolling back" in result.stdout and "rolled back" in result.stdout, (
+        result.stdout + result.stderr
+    )
     for name, failed in (("omlx", "new"), ("comfyui", "bad")):
         assert (rig.home / name / "VERSION").read_text() == "old"
         assert (rig.home / f"{name}.failed" / "VERSION").read_text() == failed
@@ -1228,7 +1426,7 @@ def test_a_failed_comfyui_smoke_test_rolls_both_venvs_back(rig):
 
 def test_an_unhealthy_omlx_rolls_back_the_comfyui_venv_swapped_with_it(rig):
     rig.add_comfyui()
-    result = rig.update(STAGE_VERSION="bad", STAGE_COMFYUI_VERSION="new")
+    result = rig.update(STAGE_VERSION = "bad", STAGE_COMFYUI_VERSION = "new")
     assert result.returncode != 0 and "rolled back" in result.stdout, result.stdout + result.stderr
     assert (rig.home / "omlx" / "VERSION").read_text() == "old"
     assert (rig.home / "comfyui" / "VERSION").read_text() == "old"
@@ -1238,7 +1436,7 @@ def test_an_unhealthy_omlx_rolls_back_the_comfyui_venv_swapped_with_it(rig):
 
 def test_a_failed_comfyui_smoke_test_alone_rolls_back_without_touching_omlx(rig):
     rig.add_comfyui()
-    result = rig.update(STAGE_COMFYUI_VERSION="bad")
+    result = rig.update(STAGE_COMFYUI_VERSION = "bad")
     assert result.returncode != 0 and "rolled back" in result.stdout, result.stdout + result.stderr
     assert (rig.home / "comfyui" / "VERSION").read_text() == "old"
     assert marker(rig.home)["comfyui"] == "old-ckey"
@@ -1249,11 +1447,13 @@ def test_a_running_comfyui_blocks_the_update_before_anything_changes(rig):
     rig.add_comfyui()
     stray = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)", f"{rig.home}/comfyui/src/main.py"],
-        cwd=rig.home / "comfyui" / "src",
+        cwd = rig.home / "comfyui" / "src",
     )
     try:
-        result = rig.update(STAGE_VERSION="new", STAGE_COMFYUI_VERSION="new")
-        assert result.returncode != 0 and "ComfyUI is running" in result.stderr, result.stdout + result.stderr
+        result = rig.update(STAGE_VERSION = "new", STAGE_COMFYUI_VERSION = "new")
+        assert result.returncode != 0 and "ComfyUI is running" in result.stderr, (
+            result.stdout + result.stderr
+        )
         assert helpers_touched(rig) == []
         for name in ("omlx", "comfyui"):
             assert (rig.home / name / "VERSION").read_text() == "old"
@@ -1267,15 +1467,19 @@ def test_a_running_comfyui_blocks_the_update_before_anything_changes(rig):
 def test_unsloth_build_comfyui_0_leaves_comfyui_out_of_the_update(rig):
     rig.add_comfyui()
     make_comfy_venv(rig.home / "comfyui.new", "staged-before", ["comfyui", "new-ckey"])
-    result = rig.update(STAGE_COMFYUI_VERSION="new", UNSLOTH_BUILD_COMFYUI="0")
-    assert result.returncode == 0 and "nothing to do" in result.stdout, result.stdout + result.stderr
-    assert (rig.home / "comfyui" / "VERSION").read_text() == "old" and (rig.home / "comfyui.new").exists()
+    result = rig.update(STAGE_COMFYUI_VERSION = "new", UNSLOTH_BUILD_COMFYUI = "0")
+    assert result.returncode == 0 and "nothing to do" in result.stdout, (
+        result.stdout + result.stderr
+    )
+    assert (rig.home / "comfyui" / "VERSION").read_text() == "old" and (
+        rig.home / "comfyui.new"
+    ).exists()
     assert helpers_touched(rig) == []
 
 
 def test_the_update_dry_run_covers_comfyui_too(rig):
     rig.add_comfyui()
-    result = rig.update("--dry-run", STAGE_VERSION="new", STAGE_COMFYUI_VERSION="new")
+    result = rig.update("--dry-run", STAGE_VERSION = "new", STAGE_COMFYUI_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "would smoke-test the swapped ComfyUI venv" in result.stdout
     assert "comfyui-check" not in rig.calls()
@@ -1287,7 +1491,11 @@ def test_the_update_dry_run_covers_comfyui_too(rig):
 FORK = SCRIPTS / "build-fork-mac.sh"
 
 
-def fork_fn(tmp_path, snippet, extra_env=None):
+def fork_fn(
+    tmp_path,
+    snippet,
+    extra_env = None,
+):
     """Source build-fork-mac.sh (its main is guarded) under a scratch HOME with fake venv/app paths."""
     env = {
         "HOME": str(tmp_path / "home"),
@@ -1298,7 +1506,7 @@ def fork_fn(tmp_path, snippet, extra_env=None):
         "DIST_DIR": str(tmp_path / "dist"),
         **(extra_env or {}),
     }
-    (tmp_path / "home").mkdir(exist_ok=True)
+    (tmp_path / "home").mkdir(exist_ok = True)
     return run(["bash", "-c", f'set -euo pipefail; . "{FORK}"; {snippet}'], env)
 
 
@@ -1314,15 +1522,17 @@ def make_backend(tmp_path):
 def test_snapshot_and_restore_bring_back_the_original_backend(tmp_path):
     venv = make_backend(tmp_path)
     snippet = (
-        'DRY=0; TS=t1; snapshot_backend; '
+        "DRY=0; TS=t1; snapshot_backend; "
         'echo changed >"$STUDIO_VENV/lib/mod.py"; echo stray >"$STUDIO_VENV/lib/stray.py"; '
-        'restore_backend'
+        "restore_backend"
     )
     result = fork_fn(tmp_path, snippet)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (venv / "lib" / "mod.py").read_text() == "original"
     assert not (venv / "lib" / "stray.py").exists()
-    assert (venv / "bin" / "python3").is_symlink() and os.readlink(venv / "bin" / "python3") == "python"
+    assert (venv / "bin" / "python3").is_symlink() and os.readlink(
+        venv / "bin" / "python3"
+    ) == "python"
     failed = tmp_path / "backups" / "t1" / "failed-unsloth_studio"
     assert (failed / "lib" / "stray.py").exists()
 
@@ -1331,7 +1541,9 @@ def test_the_snapshot_is_independent_of_later_changes(tmp_path):
     venv = make_backend(tmp_path)
     result = fork_fn(tmp_path, 'DRY=0; TS=t2; snapshot_backend; rm -rf "$STUDIO_VENV/lib"')
     assert result.returncode == 0, result.stderr
-    assert (tmp_path / "backups" / "t2" / "unsloth_studio" / "lib" / "mod.py").read_text() == "original"
+    assert (
+        tmp_path / "backups" / "t2" / "unsloth_studio" / "lib" / "mod.py"
+    ).read_text() == "original"
     assert not (venv / "lib").exists()
 
 
@@ -1343,11 +1555,15 @@ def test_restore_without_a_snapshot_refuses(tmp_path):
 
 def test_only_the_newest_two_snapshots_are_kept(tmp_path):
     for name in ("20261001-000000", "20261002-000000", "20261003-000000", "20261004-000000"):
-        (tmp_path / "backups" / name).mkdir(parents=True)
+        (tmp_path / "backups" / name).mkdir(parents = True)
     (tmp_path / "backups" / "notes").mkdir()
     result = fork_fn(tmp_path, "prune_backend_backups")
     assert result.returncode == 0, result.stderr
-    assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == ["20261003-000000", "20261004-000000", "notes"]
+    assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == [
+        "20261003-000000",
+        "20261004-000000",
+        "notes",
+    ]
 
 
 def test_wheel_gate_fails_before_anything_is_touched(tmp_path):
@@ -1367,28 +1583,40 @@ def test_wheel_gate_requires_the_fork_modules(tmp_path):
     no_marker = builder.replace('z.writestr("unsloth/x.py", "")', engines)
     result = fork_fn(tmp_path, f"DRY=0; {no_marker} build_fork_wheel")
     assert result.returncode != 0 and "studio/_fork.py" in result.stderr
-    no_pins = builder.replace('z.writestr("unsloth/x.py", "")', engines + '; z.writestr("studio/_fork.py", "")')
+    no_pins = builder.replace(
+        'z.writestr("unsloth/x.py", "")', engines + '; z.writestr("studio/_fork.py", "")'
+    )
     result = fork_fn(tmp_path, f"DRY=0; {no_pins} build_fork_wheel")
     assert result.returncode != 0 and "fork-pins.toml" in result.stderr
-    with_pins = engines + '; z.writestr("studio/_fork.py", ""); z.writestr("studio/fork-pins.toml", "")'
+    with_pins = (
+        engines + '; z.writestr("studio/_fork.py", ""); z.writestr("studio/fork-pins.toml", "")'
+    )
     no_template = builder.replace('z.writestr("unsloth/x.py", "")', with_pins)
     result = fork_fn(tmp_path, f"DRY=0; {no_template} build_fork_wheel")
     assert result.returncode != 0 and "qwen-image-2.1-t2i.json" in result.stderr
     prefix = "studio/backend/core/inference/attached/comfyui_templates"
 
     def templates(*names):
-        return "; ".join(f'z.writestr("{prefix}/qwen-image-2.1-{name}.json", "{{}}")' for name in names)
+        return "; ".join(
+            f'z.writestr("{prefix}/qwen-image-2.1-{name}.json", "{{}}")' for name in names
+        )
 
     only_t2i = builder.replace('z.writestr("unsloth/x.py", "")', f"{with_pins}; {templates('t2i')}")
     result = fork_fn(tmp_path, f"DRY=0; {only_t2i} build_fork_wheel")
     assert result.returncode != 0 and "qwen-image-2.1-img2img.json" in result.stderr
-    no_edit = builder.replace('z.writestr("unsloth/x.py", "")', f"{with_pins}; {templates('t2i', 'img2img')}")
+    no_edit = builder.replace(
+        'z.writestr("unsloth/x.py", "")', f"{with_pins}; {templates('t2i', 'img2img')}"
+    )
     result = fork_fn(tmp_path, f"DRY=0; {no_edit} build_fork_wheel")
     assert result.returncode != 0 and "qwen-image-2.1-edit.json" in result.stderr
-    good = builder.replace('z.writestr("unsloth/x.py", "")', f"{with_pins}; {templates('t2i', 'img2img', 'edit')}")
+    good = builder.replace(
+        'z.writestr("unsloth/x.py", "")', f"{with_pins}; {templates('t2i', 'img2img', 'edit')}"
+    )
     result = fork_fn(tmp_path, f'DRY=0; {good} build_fork_wheel; echo "wheel=$WHEEL"')
     assert result.returncode == 0, result.stderr
-    assert "wheel=" in result.stdout and result.stdout.strip().endswith("unsloth-1.0-py3-none-any.whl")
+    assert "wheel=" in result.stdout and result.stdout.strip().endswith(
+        "unsloth-1.0-py3-none-any.whl"
+    )
 
 
 STUBS = (
@@ -1400,8 +1628,8 @@ STUBS = (
 
 def phase(tmp_path, overrides):
     make_backend(tmp_path)
-    (tmp_path / "dist" / "Unsloth.app").mkdir(parents=True)
-    (tmp_path / "Apps" / "Unsloth.app").mkdir(parents=True)
+    (tmp_path / "dist" / "Unsloth.app").mkdir(parents = True)
+    (tmp_path / "Apps" / "Unsloth.app").mkdir(parents = True)
     return fork_fn(tmp_path, STUBS + overrides + "; phase_install")
 
 
@@ -1410,7 +1638,9 @@ def test_install_restores_the_backend_when_the_install_fails(tmp_path):
         tmp_path,
         'install_backend() { echo half >"$STUDIO_VENV/lib/mod.py"; return 1; }; verify_backend() { :; }; check_installed_version() { :; }',
     )
-    assert result.returncode != 0 and "previous backend was restored" in result.stderr, result.stdout + result.stderr
+    assert result.returncode != 0 and "previous backend was restored" in result.stderr, (
+        result.stdout + result.stderr
+    )
     assert (tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py").read_text() == "original"
     assert "app-installed" not in result.stdout  # the app was never swapped
 
@@ -1420,7 +1650,9 @@ def test_install_restores_the_backend_when_verification_fails(tmp_path):
         tmp_path,
         'install_backend() { echo new >"$STUDIO_VENV/lib/mod.py"; }; check_installed_version() { :; }; verify_backend() { die "bad"; }',
     )
-    assert result.returncode != 0 and "did not verify" in result.stderr, result.stdout + result.stderr
+    assert result.returncode != 0 and "did not verify" in result.stderr, (
+        result.stdout + result.stderr
+    )
     assert (tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py").read_text() == "original"
     assert "app-installed" not in result.stdout
 
@@ -1440,7 +1672,9 @@ def test_a_good_install_keeps_the_new_backend_and_swaps_the_app(tmp_path):
         'install_backend() { echo new >"$STUDIO_VENV/lib/mod.py"; }; check_installed_version() { :; }; verify_backend() { :; }; APP_BACKUP="$HOME/app.bak"; ditto() { mkdir -p "$2"; }',
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert (tmp_path / "home" / "app.bak").is_dir() and not (tmp_path / "home" / "app.bak.partial").exists()
+    assert (tmp_path / "home" / "app.bak").is_dir() and not (
+        tmp_path / "home" / "app.bak.partial"
+    ).exists()
     assert (tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py").read_text().strip() == "new"
     assert "app-installed" in result.stdout and "pruned" in result.stdout
     snapshots = list((tmp_path / "backups").glob("*/unsloth_studio/lib/mod.py"))
@@ -1450,8 +1684,8 @@ def test_a_good_install_keeps_the_new_backend_and_swaps_the_app(tmp_path):
 def test_the_app_swap_happens_with_the_helpers_out_of_launchd(tmp_path, home):
     rig = Rig(tmp_path, home)
     try:
-        make_app(tmp_path / "dist" / "Unsloth.app", "new", cli="cli")
-        make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli="cli")
+        make_app(tmp_path / "dist" / "Unsloth.app", "new", cli = "cli")
+        make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli = "cli")
         log = rig.lc / "calls.log"
         snippet = (
             "codesign() { :; }; DRY=0; "
@@ -1461,7 +1695,9 @@ def test_the_app_swap_happens_with_the_helpers_out_of_launchd(tmp_path, home):
         result = fork_fn(tmp_path, snippet, rig.fork_env({"DIST_DIR": str(tmp_path / "dist")}))
         assert result.returncode == 0, result.stdout + result.stderr
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "new"
-        assert (tmp_path / "prev" / "Unsloth-prev.app.bak" / "Contents" / "marker").read_text() == "old"
+        assert (
+            tmp_path / "prev" / "Unsloth-prev.app.bak" / "Contents" / "marker"
+        ).read_text() == "old"
         assert not (tmp_path / "Apps" / "Unsloth.app.new").exists()
         calls = rig.calls()
         # stopped through the OLD app, started through the NEW one: the app moves in between
@@ -1476,17 +1712,26 @@ def test_the_app_swap_happens_with_the_helpers_out_of_launchd(tmp_path, home):
     finally:
         rig.close()
 
-def install_app_rig(tmp_path, rig, extra_env=None, snippet="install_app", old_cli="cli"):
+
+def install_app_rig(
+    tmp_path,
+    rig,
+    extra_env = None,
+    snippet = "install_app",
+    old_cli = "cli",
+):
     """Run install_app against the fake engines and app; returns the result."""
-    make_app(tmp_path / "dist" / "Unsloth.app", "new", cli="cli")
-    make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli=old_cli)
+    make_app(tmp_path / "dist" / "Unsloth.app", "new", cli = "cli")
+    make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli = old_cli)
     return fork_fn(tmp_path, f"codesign() {{ :; }}; DRY=0; {snippet}", rig.fork_env(extra_env))
 
 
-def test_the_first_install_over_an_app_without_the_cli_boots_out_then_registers_from_the_new_app(tmp_path, home):
+def test_the_first_install_over_an_app_without_the_cli_boots_out_then_registers_from_the_new_app(
+    tmp_path, home
+):
     rig = Rig(tmp_path, home)
     try:
-        result = install_app_rig(tmp_path, rig, old_cli="old")
+        result = install_app_rig(tmp_path, rig, old_cli = "old")
         assert result.returncode == 0, result.stdout + result.stderr
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "new"
         calls = rig.calls()
@@ -1504,8 +1749,8 @@ def test_the_first_install_over_an_app_without_the_cli_boots_out_then_registers_
 
 TXN_STUBS = (
     "quit_unsloth() { :; }; build_fork_wheel() { WHEEL=/none; }; prune_backend_backups() { echo pruned; }; "
-    "codesign() { :; }; DRY=0; install_backend() { echo new >\"$STUDIO_VENV/lib/mod.py\"; }; "
-    "check_installed_version() { :; }; verify_backend() { :; }; APP_BACKUP=\"$HOME/app.bak\"; "
+    'codesign() { :; }; DRY=0; install_backend() { echo new >"$STUDIO_VENV/lib/mod.py"; }; '
+    'check_installed_version() { :; }; verify_backend() { :; }; APP_BACKUP="$HOME/app.bak"; '
 )
 
 
@@ -1513,7 +1758,9 @@ def assert_rolled_back(tmp_path, rig, result):
     out = result.stdout + result.stderr
     assert result.returncode != 0, out
     # the backend snapshot and the previous app come back together
-    assert (tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py").read_text() == "original", out
+    assert (
+        tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py"
+    ).read_text() == "original", out
     assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "old", out
     assert not (tmp_path / "Apps" / "Unsloth.app.new").exists()
     assert not (tmp_path / "home" / "app.bak.partial").exists()
@@ -1524,9 +1771,18 @@ def assert_rolled_back(tmp_path, rig, result):
 
 
 FAILURES = {
-    "app-backup-copy": ('ditto() { case "$2" in *.partial) mkdir -p "$2"; return 1;; esac; command ditto "$@"; }', {}),
-    "staging-the-new-app": ('ditto() { case "$2" in *.new) mkdir -p "$2"; return 1;; esac; command ditto "$@"; }', {}),
-    "verifying-the-new-bundle": ('codesign() { case "$*" in *Unsloth.app.new*) return 1;; esac; }', {}),
+    "app-backup-copy": (
+        'ditto() { case "$2" in *.partial) mkdir -p "$2"; return 1;; esac; command ditto "$@"; }',
+        {},
+    ),
+    "staging-the-new-app": (
+        'ditto() { case "$2" in *.new) mkdir -p "$2"; return 1;; esac; command ditto "$@"; }',
+        {},
+    ),
+    "verifying-the-new-bundle": (
+        'codesign() { case "$*" in *Unsloth.app.new*) return 1;; esac; }',
+        {},
+    ),
     "quiesce": ('engines_quiesce() { die "oMLX became busy"; }', {}),
     "unregister": ("true", {"FAKE_UNREGISTER_FAIL_AFTER": "omlx"}),
     "swap": ('mv() { [ "$1" = "$INSTALLED_APP.new" ] && return 1; command mv "$@"; }', {}),
@@ -1534,23 +1790,32 @@ FAILURES = {
 }
 
 
-def txn(tmp_path, rig, overrides="true", extra_env=None):
+def txn(
+    tmp_path,
+    rig,
+    overrides = "true",
+    extra_env = None,
+):
     """phase_install against the fake engines and launchctl with every backend step stubbed."""
     make_backend(tmp_path)
-    make_app(tmp_path / "dist" / "Unsloth.app", "new", cli="cli")
-    make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli="cli")
+    make_app(tmp_path / "dist" / "Unsloth.app", "new", cli = "cli")
+    make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli = "cli")
     return fork_fn(tmp_path, TXN_STUBS + overrides + "; phase_install", rig.fork_env(extra_env))
 
 
 @pytest.mark.parametrize("phase_name", list(FAILURES))
-def test_a_failure_after_the_backend_swap_restores_the_backend_and_the_app(tmp_path, home, phase_name):
+def test_a_failure_after_the_backend_swap_restores_the_backend_and_the_app(
+    tmp_path, home, phase_name
+):
     overrides, extra_env = FAILURES[phase_name]
     rig = Rig(tmp_path, home)
     try:
         result = txn(tmp_path, rig, overrides, extra_env)
         assert_rolled_back(tmp_path, rig, result)
         if phase_name == "app-backup-copy":
-            assert not (tmp_path / "home" / "app.bak").exists()  # an interrupted copy is not a backup
+            assert not (
+                tmp_path / "home" / "app.bak"
+            ).exists()  # an interrupted copy is not a backup
         if phase_name == "final-verify":
             # the helpers had come up from the new bundle: unregistered again for the restore
             assert rig.cli_calls().count("engine-helpers unregister") == 2
@@ -1563,9 +1828,13 @@ def test_a_successful_transaction_keeps_the_new_backend_and_app_and_disarms(tmp_
     try:
         result = txn(tmp_path, rig)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert (tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py").read_text().strip() == "new"
+        assert (
+            tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py"
+        ).read_text().strip() == "new"
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "new"
-        assert (tmp_path / "prev" / "Unsloth-prev.app.bak" / "Contents" / "marker").read_text() == "old"
+        assert (
+            tmp_path / "prev" / "Unsloth-prev.app.bak" / "Contents" / "marker"
+        ).read_text() == "old"
         assert (tmp_path / "home" / "app.bak" / "Contents" / "marker").read_text() == "old"
         assert "pruned" in result.stdout and "rolling back" not in result.stderr
         assert all(rig.loaded(label) for label in rig.labels)
@@ -1578,7 +1847,9 @@ def test_a_failure_in_the_prune_after_verification_does_not_roll_back(tmp_path, 
     try:
         result = txn(tmp_path, rig, "prune_backend_backups() { return 1; }")
         assert result.returncode != 0
-        assert (tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py").read_text().strip() == "new"
+        assert (
+            tmp_path / "studio" / "unsloth_studio" / "lib" / "mod.py"
+        ).read_text().strip() == "new"
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "new"
         assert "rolling back" not in result.stderr
     finally:
@@ -1591,8 +1862,8 @@ def test_an_up_to_date_omlx_venv_discards_a_stale_staged_one(home):
     (home / ".provisioned").write_text(f"omlx={key}\n")
     make_venv(home / "omlx.new", "stale", ["omlx", "other-key"])
     snippet = (
-        'HAVE_UV=0; OMLX_COMMIT=abc; FORCE=0; OMLX_PYTHON=3.13; OMLX_WITH_CUSTOM_KERNEL=1; OMLX_EXTRAS=; '
-        'make_venv() { return 1; }; stage_omlx'
+        "HAVE_UV=0; OMLX_COMMIT=abc; FORCE=0; OMLX_PYTHON=3.13; OMLX_WITH_CUSTOM_KERNEL=1; OMLX_EXTRAS=; "
+        "make_venv() { return 1; }; stage_omlx"
     )
     result = build_fn(home, snippet)
     assert result.returncode == 0, result.stderr
@@ -1600,7 +1871,11 @@ def test_an_up_to_date_omlx_venv_discards_a_stale_staged_one(home):
     assert marker(home) == {"omlx": key}
 
 
-def make_comfy_venv(path: Path, version: str, staged=None):
+def make_comfy_venv(
+    path: Path,
+    version: str,
+    staged = None,
+):
     """A fake ComfyUI swap unit: the venv and src/ together."""
     make_venv(path, version, staged)
     (path / "src").mkdir()
@@ -1621,16 +1896,24 @@ def test_comfyui_swap_moves_the_venv_and_src_together(home):
 def test_comfyui_swap_refuses_while_it_is_in_use(home):
     make_comfy_venv(home / "comfyui", "old")
     make_comfy_venv(home / "comfyui.new", "new", ["comfyui", "new-key"])
-    result = build_fn(home, 'venv_in_use() { return 0; }; swap_venv "$ENGINES_HOME/comfyui"; echo pending=$PENDING_SWAPS')
+    result = build_fn(
+        home,
+        'venv_in_use() { return 0; }; swap_venv "$ENGINES_HOME/comfyui"; echo pending=$PENDING_SWAPS',
+    )
     assert result.returncode == 0 and "pending=1" in result.stdout
-    assert (home / "comfyui" / "src" / "main.py").read_text() == "# old\n" and (home / "comfyui.new").exists()
+    assert (home / "comfyui" / "src" / "main.py").read_text() == "# old\n" and (
+        home / "comfyui.new"
+    ).exists()
 
 
 def test_comfyui_rollback_restores_the_old_unit_and_markers(home):
     make_comfy_venv(home / "comfyui", "old")
     (home / ".provisioned").write_text("comfyui=old-key\nomlx=keep\n")
     make_comfy_venv(home / "comfyui.new", "new", ["comfyui", "new-key"])
-    assert build_fn(home, 'venv_in_use() { return 1; }; swap_venv "$ENGINES_HOME/comfyui"').returncode == 0
+    assert (
+        build_fn(home, 'venv_in_use() { return 1; }; swap_venv "$ENGINES_HOME/comfyui"').returncode
+        == 0
+    )
     result = build_fn(home, 'venv_in_use() { return 1; }; rollback_venv "$ENGINES_HOME/comfyui"')
     assert result.returncode == 0, result.stderr
     assert (home / "comfyui" / "src" / "main.py").read_text() == "# old\n"
@@ -1643,7 +1926,7 @@ def test_a_comfyui_process_running_from_the_unit_is_detected_by_its_source_path(
     # the venv python resolves to its base interpreter in `ps`, so only src/main.py names the venv
     stray = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)", f"{home}/comfyui/src/main.py"],
-        cwd=home / "comfyui" / "src",
+        cwd = home / "comfyui" / "src",
     )
     try:
         import time
@@ -1661,7 +1944,7 @@ def test_a_comfyui_process_running_from_the_unit_is_detected_by_its_source_path(
 
 
 STAGE_STUBS = (
-    'HAVE_UV=0; FORCE=0; COMFYUI_PYTHON=3.13; COMFYUI_COMMIT=abc; BUILD_COMFYUI=1; '
+    "HAVE_UV=0; FORCE=0; COMFYUI_PYTHON=3.13; COMFYUI_COMMIT=abc; BUILD_COMFYUI=1; "
     'make_venv() { mkdir -p "$1/bin"; printf "#!/bin/sh\\n" >"$1/bin/python"; chmod +x "$1/bin/python"; echo "make_venv $2" >>"$ENGINES_HOME/calls"; }; '
     'export_tree() { mkdir -p "$2"; : >"$2/requirements.txt"; echo "export_tree $1 $2" >>"$ENGINES_HOME/calls"; }; '
     'pip_install() { shift; echo "pip_install $*" >>"$ENGINES_HOME/calls"; }; '
@@ -1671,15 +1954,16 @@ STAGE_STUBS = (
 
 def constraints_key(path: Path):
     import hashlib
-
     return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
 def stage_comfyui(home, constraints_text, **env):
     src = home.parent / "src-engines"
-    src.mkdir(exist_ok=True)
+    src.mkdir(exist_ok = True)
     (src / "comfyui-constraints.txt").write_text(constraints_text)
-    result = build_fn(home, f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; {STAGE_STUBS} stage_comfyui', **env)
+    result = build_fn(
+        home, f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; {STAGE_STUBS} stage_comfyui', **env
+    )
     return result, src / "comfyui-constraints.txt"
 
 
@@ -1689,7 +1973,11 @@ def test_the_comfyui_stage_key_includes_the_commit_python_and_constraints_hash(h
     staged = (home / "comfyui.new" / ".staged").read_text().splitlines()
     assert staged == ["comfyui", f"abc:py3.13:constraints-{constraints_key(constraints)}"]
     calls = (home / "calls").read_text().splitlines()
-    assert calls[0] == "make_venv 3.13" and calls[1].startswith("export_tree ") and calls[1].endswith("/comfyui.new/src")
+    assert (
+        calls[0] == "make_venv 3.13"
+        and calls[1].startswith("export_tree ")
+        and calls[1].endswith("/comfyui.new/src")
+    )
     assert calls[2] == f"pip_install -r {home}/comfyui.new/src/requirements.txt -c {constraints}"
     assert calls[3] == f"validate {home}/comfyui.new"
     # the log of the install goes to the build root, not the terminal
@@ -1701,10 +1989,17 @@ def test_changing_the_constraints_restages_but_an_unchanged_file_does_not(home):
     assert first.returncode == 0
     (home / "calls").unlink()
     again, _ = stage_comfyui(home, "torch==1\n")
-    assert again.returncode == 0 and "already staged" in again.stdout and not (home / "calls").exists()
+    assert (
+        again.returncode == 0 and "already staged" in again.stdout and not (home / "calls").exists()
+    )
     changed, constraints = stage_comfyui(home, "torch==2\n")
     assert changed.returncode == 0 and (home / "calls").exists()
-    assert (home / "comfyui.new" / ".staged").read_text().splitlines()[1].endswith(constraints_key(constraints))
+    assert (
+        (home / "comfyui.new" / ".staged")
+        .read_text()
+        .splitlines()[1]
+        .endswith(constraints_key(constraints))
+    )
 
 
 def test_an_up_to_date_comfyui_venv_is_not_rebuilt_and_a_stale_staged_one_is_discarded(home):
@@ -1715,9 +2010,15 @@ def test_an_up_to_date_comfyui_venv_is_not_rebuilt_and_a_stale_staged_one_is_dis
     key = f"abc:py3.13:constraints-{constraints_key(src / 'comfyui-constraints.txt')}"
     (home / ".provisioned").write_text(f"comfyui={key}\n")
     make_comfy_venv(home / "comfyui.new", "stale", ["comfyui", "other-key"])
-    result = build_fn(home, f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; {STAGE_STUBS} stage_comfyui')
+    result = build_fn(
+        home, f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; {STAGE_STUBS} stage_comfyui'
+    )
     assert result.returncode == 0, result.stderr
-    assert "up to date" in result.stdout and not (home / "comfyui.new").exists() and not (home / "calls").exists()
+    assert (
+        "up to date" in result.stdout
+        and not (home / "comfyui.new").exists()
+        and not (home / "calls").exists()
+    )
 
 
 def test_a_failed_comfyui_install_stops_the_build_and_swaps_nothing(home):
@@ -1731,10 +2032,16 @@ def test_a_failed_comfyui_install_stops_the_build_and_swaps_nothing(home):
 
 
 def _porcelain(repo):
-    return subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(
+        ["git", "status", "--porcelain"], cwd = repo, capture_output = True, text = True, check = True
+    ).stdout.strip()
 
 
-def _patch_text(old, new, header="# a carried patch\n"):
+def _patch_text(
+    old,
+    new,
+    header = "# a carried patch\n",
+):
     return (
         header
         + "diff --git a/comfy/ops.py b/comfy/ops.py\n--- a/comfy/ops.py\n+++ b/comfy/ops.py\n"
@@ -1747,7 +2054,7 @@ def patch_rig(home):
     """A real one-commit ComfyUI stand-in (so the real export_tree runs) and a patches dir."""
     src = home.parent / "src-engines"
     sub = src / "comfyui"
-    (sub / "comfy").mkdir(parents=True)
+    (sub / "comfy").mkdir(parents = True)
     (sub / "requirements.txt").write_text("")
     (sub / "comfy" / "ops.py").write_text("a\nb\nc\n")
     (src / "comfyui-constraints.txt").write_text("torch==1\n")
@@ -1761,14 +2068,18 @@ def patch_rig(home):
 
 def stage_with_real_export(home, src, **env):
     stubs = STAGE_STUBS.replace("export_tree()", "export_tree_stub()")
-    return build_fn(home, f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; {stubs} stage_comfyui', **env)
+    return build_fn(
+        home, f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; {stubs} stage_comfyui', **env
+    )
 
 
 def staged_key(home):
     return (home / "comfyui.new" / ".staged").read_text().splitlines()[1]
 
 
-def test_a_comfyui_patch_is_applied_to_the_exported_tree_and_never_to_the_submodule(home, patch_rig):
+def test_a_comfyui_patch_is_applied_to_the_exported_tree_and_never_to_the_submodule(
+    home, patch_rig
+):
     src, sub, patches = patch_rig
     (patches / "0001-b-to-B.patch").write_text(_patch_text("b", "B"))
     result = stage_with_real_export(home, src)
@@ -1776,7 +2087,9 @@ def test_a_comfyui_patch_is_applied_to_the_exported_tree_and_never_to_the_submod
     assert (home / "comfyui.new" / "src" / "comfy" / "ops.py").read_text() == "a\nB\nc\n"
     assert (sub / "comfy" / "ops.py").read_text() == "a\nb\nc\n"
     assert _porcelain(sub) == ""
-    assert not list((home / "comfyui.new" / "src").rglob("*.rej")) and not list((home / "comfyui.new" / "src").rglob("*.orig"))
+    assert not list((home / "comfyui.new" / "src").rglob("*.rej")) and not list(
+        (home / "comfyui.new" / "src").rglob("*.orig")
+    )
 
 
 def test_comfyui_patches_apply_in_sorted_order(home, patch_rig):
@@ -1809,15 +2122,21 @@ def test_the_comfyui_marker_carries_the_patch_hash_and_follows_the_patch_set(hom
     key = staged_key(home)
     base = f"abc:py3.13:constraints-{constraints_key(src / 'comfyui-constraints.txt')}"
     inner = hashlib.sha256()
-    name_line = "0001-b-to-B.patch " + hashlib.sha256((patches / "0001-b-to-B.patch").read_bytes()).hexdigest() + "\n"
+    name_line = (
+        "0001-b-to-B.patch "
+        + hashlib.sha256((patches / "0001-b-to-B.patch").read_bytes()).hexdigest()
+        + "\n"
+    )
     inner.update(name_line.encode())
     assert key == f"{base}:patches-{inner.hexdigest()[:12]}"
     # the same set is not restaged
     (home / "calls").unlink()
     again = stage_with_real_export(home, src)
-    assert again.returncode == 0 and "already staged" in again.stdout and not (home / "calls").exists()
+    assert (
+        again.returncode == 0 and "already staged" in again.stdout and not (home / "calls").exists()
+    )
     # editing, adding or removing a patch changes the key and restages
-    (patches / "0001-b-to-B.patch").write_text(_patch_text("b", "B", header="# edited\n"))
+    (patches / "0001-b-to-B.patch").write_text(_patch_text("b", "B", header = "# edited\n"))
     edited = stage_with_real_export(home, src)
     assert edited.returncode == 0 and staged_key(home) != key
     (patches / "0002-more.patch").write_text(_patch_text("B", "C"))
@@ -1845,14 +2164,20 @@ def test_no_patches_leaves_the_comfyui_marker_unchanged_and_a_live_marker_valid(
     shutil.rmtree(home / "comfyui.new")
     (home / "calls").unlink()
     up_to_date = stage_with_real_export(home, src)
-    assert up_to_date.returncode == 0 and "up to date" in up_to_date.stdout and not (home / "calls").exists()
+    assert (
+        up_to_date.returncode == 0
+        and "up to date" in up_to_date.stdout
+        and not (home / "calls").exists()
+    )
     # adding the first patch makes that live marker stale, so the stage runs
     (patches / "0001-b-to-B.patch").write_text(_patch_text("b", "B"))
     restaged = stage_with_real_export(home, src)
-    assert restaged.returncode == 0 and (home / "calls").exists() and ":patches-" in staged_key(home)
+    assert (
+        restaged.returncode == 0 and (home / "calls").exists() and ":patches-" in staged_key(home)
+    )
 
 
-def recording_python(venv: Path, fail_on=""):
+def recording_python(venv: Path, fail_on = ""):
     """A fake venv python that logs each call and fails the call whose -c text contains fail_on."""
     log = venv.parent / "py-calls"
     body = (
@@ -1865,7 +2190,9 @@ def recording_python(venv: Path, fail_on=""):
 
 
 @pytest.mark.parametrize("kernels,expected", [(1, 3), (0, 2)])
-def test_validate_omlx_checks_the_web_package_server_imports_and_kernels_only_when_built(home, kernels, expected):
+def test_validate_omlx_checks_the_web_package_server_imports_and_kernels_only_when_built(
+    home, kernels, expected
+):
     venv = home / "omlx.new"
     log = recording_python(venv)
     result = build_fn(home, f'validate_omlx "{venv}" {kernels}')
@@ -1878,12 +2205,15 @@ def test_validate_omlx_checks_the_web_package_server_imports_and_kernels_only_wh
     assert calls[-1].endswith("-m omlx.cli serve --help")
 
 
-@pytest.mark.parametrize("fail_on,kernels", [
-    ("omlx_web", 0),  # old pin without the dashboard package
-    ("omlx.server", 1),
-    ("native_kernel_status", 1),  # a kernel that did not build
-    ("serve --help", 0),
-])
+@pytest.mark.parametrize(
+    "fail_on,kernels",
+    [
+        ("omlx_web", 0),  # old pin without the dashboard package
+        ("omlx.server", 1),
+        ("native_kernel_status", 1),  # a kernel that did not build
+        ("serve --help", 0),
+    ],
+)
 def test_validate_omlx_fails_on_each_missing_piece(home, fail_on, kernels):
     venv = home / "omlx.new"
     recording_python(venv, fail_on)
@@ -1899,21 +2229,29 @@ def test_the_kernel_check_is_not_run_when_the_kernels_were_not_built(home):
 
 
 @pytest.mark.parametrize("pip_fails_with_kernels,expected_arg", [(False, "1"), (True, "0")])
-def test_stage_omlx_validates_with_the_kernel_result_after_any_fallback(home, pip_fails_with_kernels, expected_arg):
+def test_stage_omlx_validates_with_the_kernel_result_after_any_fallback(
+    home, pip_fails_with_kernels, expected_arg
+):
     src = home.parent / "src-engines"
-    src.mkdir(exist_ok=True)
-    fail = '[ ! -e "$ENGINES_HOME/pip-ran" ] && { : >"$ENGINES_HOME/pip-ran"; return 1; }; ' if pip_fails_with_kernels else ""
+    src.mkdir(exist_ok = True)
+    fail = (
+        '[ ! -e "$ENGINES_HOME/pip-ran" ] && { : >"$ENGINES_HOME/pip-ran"; return 1; }; '
+        if pip_fails_with_kernels
+        else ""
+    )
     snippet = (
         f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; HAVE_UV=0; FORCE=0; OMLX_COMMIT=abc; OMLX_PYTHON=3.13; '
-        'OMLX_WITH_CUSTOM_KERNEL=1; OMLX_EXTRAS=; '
+        "OMLX_WITH_CUSTOM_KERNEL=1; OMLX_EXTRAS=; "
         'make_venv() { mkdir -p "$1/bin"; }; export_tree() { mkdir -p "$2"; }; '
-        f'pip_install() {{ {fail}return 0; }}; '
+        f"pip_install() {{ {fail}return 0; }}; "
         'validate_omlx() { echo "validate $*" >>"$ENGINES_HOME/calls"; }; stage_omlx'
     )
     result = build_fn(home, snippet)
     assert result.returncode == 0, result.stderr
     assert (home / "calls").read_text().strip() == f"validate {home}/omlx.new {expected_arg}"
-    assert (home / "omlx.new" / ".staged").read_text().splitlines()[2] == f"omlx_kernels={expected_arg}"
+    assert (home / "omlx.new" / ".staged").read_text().splitlines()[
+        2
+    ] == f"omlx_kernels={expected_arg}"
 
 
 def test_the_live_omlx_venv_is_never_revalidated(home):
@@ -1922,24 +2260,36 @@ def test_the_live_omlx_venv_is_never_revalidated(home):
         f"{p.name}:{n}"
         for p in SCRIPTS.glob("*.sh")
         for n, line in enumerate(p.read_text(encoding = "utf-8").splitlines(), 1)
-        if "validate_omlx" in line and not line.lstrip().startswith("#") and "validate_omlx()" not in line
+        if "validate_omlx" in line
+        and not line.lstrip().startswith("#")
+        and "validate_omlx()" not in line
     ]
     assert len(callers) == 1 and callers[0].startswith("build-engines-mac.sh"), callers
 
 
-def full_main(home, build_comfyui, snippet="main", **env):
+def full_main(
+    home,
+    build_comfyui,
+    snippet = "main",
+    **env,
+):
     """main() with the oMLX and ComfyUI stages stubbed; records what ran."""
     stubs = (
         'stage_omlx() { echo stage_omlx >>"$ENGINES_HOME/order"; }; stage_comfyui() { echo stage_comfyui >>"$ENGINES_HOME/order"; }; '
         'swap_venv() { echo "swap $(basename "$1")" >>"$ENGINES_HOME/order"; }; init_submodules() { :; }; check_submodule_pins() { :; }; '
-        'stage_wrappers() { :; }; write_default_config() { :; }; '
+        "stage_wrappers() { :; }; write_default_config() { :; }; "
     )
-    return build_fn(home, f"{stubs} {snippet}", UNSLOTH_BUILD_COMFYUI=build_comfyui, **env)
+    return build_fn(home, f"{stubs} {snippet}", UNSLOTH_BUILD_COMFYUI = build_comfyui, **env)
 
 
 def test_a_full_run_stages_then_swaps_comfyui_after_omlx(home):
     assert full_main(home, "1").returncode == 0
-    assert (home / "order").read_text().split("\n")[:-1] == ["stage_omlx", "stage_comfyui", "swap omlx", "swap comfyui"]
+    assert (home / "order").read_text().split("\n")[:-1] == [
+        "stage_omlx",
+        "stage_comfyui",
+        "swap omlx",
+        "swap comfyui",
+    ]
 
 
 def test_stage_only_stages_both_and_swaps_neither(home):
@@ -1965,7 +2315,7 @@ def test_the_default_rollback_covers_both_venvs(home):
     for name in ("omlx", "comfyui"):
         make_venv(home / name, "new")
         make_venv(home / f"{name}.old", "old")
-    result = build_fn(home, 'venv_in_use() { return 1; }; MODE=rollback; ROLLBACK_NAMES=(); main')
+    result = build_fn(home, "venv_in_use() { return 1; }; MODE=rollback; ROLLBACK_NAMES=(); main")
     assert result.returncode == 0, result.stderr
     assert all((home / name / "VERSION").read_text() == "old" for name in ("omlx", "comfyui"))
 
@@ -1975,15 +2325,25 @@ def test_rollback_names_accept_comfyui_on_the_command_line(home):
     make_venv(home / "comfyui.old", "old")
     make_venv(home / "omlx", "new")
     make_venv(home / "omlx.old", "old")
-    result = run(["bash", str(SCRIPTS / "build-engines-mac.sh"), "--rollback-venvs", "comfyui"], {"UNSLOTH_ENGINES_HOME": str(home)})
+    result = run(
+        ["bash", str(SCRIPTS / "build-engines-mac.sh"), "--rollback-venvs", "comfyui"],
+        {"UNSLOTH_ENGINES_HOME": str(home)},
+    )
     assert result.returncode == 0, result.stderr
-    assert (home / "comfyui" / "VERSION").read_text() == "old" and (home / "omlx" / "VERSION").read_text() == "new"
+    assert (home / "comfyui" / "VERSION").read_text() == "old" and (
+        home / "omlx" / "VERSION"
+    ).read_text() == "new"
 
 
 # --- engines.toml migration ---------------------------------------------------------------------
 
+
 def code_lines(path: Path) -> str:
-    return "\n".join(line for line in path.read_text(encoding = "utf-8").splitlines() if not line.lstrip().startswith("#"))
+    return "\n".join(
+        line
+        for line in path.read_text(encoding = "utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    )
 
 
 def test_install_and_update_restart_the_helpers_only_through_the_shared_functions():
@@ -2017,11 +2377,15 @@ def test_the_lifetime_is_read_from_desktop_json_and_defaults_to_with_app(rig):
         ("not json", "with_app"),
         ("[]", "with_app"),
     ):
-        desktop.unlink(missing_ok=True)
+        desktop.unlink(missing_ok = True)
         if text is not None:
             desktop.write_text(text)
         result = lib_fn(rig, "engine_lifetime")
-        assert result.returncode == 0 and result.stdout.strip() == expected, (text, result.stdout, result.stderr)
+        assert result.returncode == 0 and result.stdout.strip() == expected, (
+            text,
+            result.stdout,
+            result.stderr,
+        )
 
 
 def test_app_running_asks_pgrep_for_unsloth_studio(rig):
@@ -2032,7 +2396,10 @@ def test_app_running_asks_pgrep_for_unsloth_studio(rig):
 
 def test_with_app_and_the_app_closed_leaves_the_helpers_stopped(rig):
     rig.set_desktop("with_app")
-    result = lib_fn(rig, 'helpers_stop; helpers_start; echo "owed=${STOPPED_HELPERS[*]-} left=$HELPERS_LEFT_STOPPED"')
+    result = lib_fn(
+        rig,
+        'helpers_stop; helpers_start; echo "owed=${STOPPED_HELPERS[*]-} left=$HELPERS_LEFT_STOPPED"',
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "leaving the helpers stopped" in result.stdout
     assert result.stdout.strip().splitlines()[-1] == "owed= left=1"
@@ -2054,14 +2421,18 @@ def test_with_app_and_the_app_running_registers_the_helpers_again(rig):
 def test_a_missing_desktop_json_is_with_app_too(rig):
     (rig.home / "desktop.json").unlink()
     result = lib_fn(rig, 'helpers_stop; helpers_start; echo "left=$HELPERS_LEFT_STOPPED"')
-    assert result.returncode == 0 and result.stdout.strip().endswith("left=1"), result.stdout + result.stderr
+    assert result.returncode == 0 and result.stdout.strip().endswith("left=1"), (
+        result.stdout + result.stderr
+    )
     assert rig.cli_calls() == ["engine-helpers unregister"]
 
 
 def test_always_registers_the_helpers_again_with_the_app_closed(rig):
     rig.set_desktop("always")
     result = lib_fn(rig, 'helpers_stop; helpers_start; echo "left=$HELPERS_LEFT_STOPPED"')
-    assert result.returncode == 0 and result.stdout.strip().endswith("left=0"), result.stdout + result.stderr
+    assert result.returncode == 0 and result.stdout.strip().endswith("left=0"), (
+        result.stdout + result.stderr
+    )
     assert rig.cli_calls() == ["engine-helpers unregister", "engine-helpers register omlx"]
     assert all(rig.loaded(label) for label in rig.labels)
 
@@ -2069,7 +2440,7 @@ def test_always_registers_the_helpers_again_with_the_app_closed(rig):
 def test_a_with_app_start_with_the_app_closed_never_runs_the_cli(rig):
     # the CLI probe spawns the app binary: with the app closed in with_app mode it must not run
     rig.set_desktop("with_app")
-    result = lib_fn(rig, 'STOPPED_HELPERS=(ai.unsloth.studio.omlx); helpers_start')
+    result = lib_fn(rig, "STOPPED_HELPERS=(ai.unsloth.studio.omlx); helpers_start")
     assert result.returncode == 0, result.stdout + result.stderr
     assert not any(c.startswith("engine-helpers") or c == "gui-started" for c in rig.calls())
 
@@ -2084,14 +2455,14 @@ def test_the_first_stop_records_engines_enabled_when_the_app_has_not(rig):
 
 def test_a_recorded_choice_is_never_overwritten(rig):
     for enabled in (False, True):
-        rig.set_desktop("with_app", enabled=enabled)
+        rig.set_desktop("with_app", enabled = enabled)
         rig.launchctl("print", f"gui/501/{rig.labels[0]}")
         assert lib_fn(rig, "seed_engines_enabled").returncode == 0
         assert desktop_json(rig) == {"engine_lifetime": "with_app", "engines_enabled": enabled}
 
 
 def test_the_seed_keeps_the_lifetime_already_chosen(rig):
-    rig.set_desktop("always", enabled=None)
+    rig.set_desktop("always", enabled = None)
     assert lib_fn(rig, "seed_engines_enabled").returncode == 0
     assert desktop_json(rig) == {"engine_lifetime": "always", "engines_enabled": True}
 
@@ -2111,7 +2482,13 @@ def test_a_dry_run_records_nothing(rig):
 
 def test_helpers_that_were_not_loaded_record_nothing(rig):
     (rig.home / "desktop.json").unlink()
-    assert run([str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "unregister"], rig.env).returncode == 0
+    assert (
+        run(
+            [str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "unregister"],
+            rig.env,
+        ).returncode
+        == 0
+    )
     result = lib_fn(rig, "helpers_stop")
     assert result.returncode == 0 and "not loaded" in result.stdout
     assert not (rig.home / "desktop.json").exists()
@@ -2119,7 +2496,7 @@ def test_helpers_that_were_not_loaded_record_nothing(rig):
 
 def test_update_in_with_app_mode_leaves_the_helpers_stopped_while_the_app_is_closed(rig):
     rig.set_desktop("with_app")
-    result = rig.update(STAGE_VERSION="new")
+    result = rig.update(STAGE_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert (rig.home / "omlx" / "VERSION").read_text() == "new"
     assert rig.cli_calls() == ["engine-helpers unregister omlx"]
@@ -2131,7 +2508,7 @@ def test_update_in_with_app_mode_leaves_the_helpers_stopped_while_the_app_is_clo
 def test_update_in_with_app_mode_registers_the_helpers_while_the_app_runs(rig):
     rig.set_desktop("with_app")
     rig.set_app_running(True)
-    result = rig.update(STAGE_VERSION="new")
+    result = rig.update(STAGE_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert rig.cli_calls() == ["engine-helpers unregister omlx", "engine-helpers register omlx"]
     assert all(rig.loaded(label) for label in rig.labels)
@@ -2142,11 +2519,13 @@ def test_update_rollback_in_with_app_mode_also_leaves_the_helpers_stopped(rig):
     # a venv that is bad would only show once the helpers ran; make the swap itself fail instead
     stray = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)", f"{rig.home}/omlx/bin/python"],
-        cwd=rig.home / "omlx" / "bin",
+        cwd = rig.home / "omlx" / "bin",
     )
     try:
-        result = rig.update(STAGE_VERSION="new")
-        assert result.returncode != 0 and "not swapped" in result.stderr, result.stdout + result.stderr
+        result = rig.update(STAGE_VERSION = "new")
+        assert result.returncode != 0 and "not swapped" in result.stderr, (
+            result.stdout + result.stderr
+        )
         assert (rig.home / "omlx" / "VERSION").read_text() == "old"
         assert not any(rig.loaded(label) for label in rig.labels)
     finally:
@@ -2173,8 +2552,14 @@ def test_install_in_with_app_mode_finds_the_helpers_already_down_after_the_app_q
     try:
         rig.set_desktop("with_app")
         # the with_app quit has unregistered the helpers by the time the install gets to them
-        assert run([str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "unregister"], rig.env).returncode == 0
-        (rig.lc / "calls.log").unlink(missing_ok=True)
+        assert (
+            run(
+                [str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "unregister"],
+                rig.env,
+            ).returncode
+            == 0
+        )
+        (rig.lc / "calls.log").unlink(missing_ok = True)
         result = txn(tmp_path, rig)
         assert result.returncode == 0, result.stdout + result.stderr
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "new"
@@ -2203,13 +2588,15 @@ def test_the_install_waits_up_to_the_quit_wait_for_the_app_and_never_forces_it(t
         rig.set_app_running(True)
         result = fork_fn(
             tmp_path,
-            "osascript() { echo \"osascript $*\"; }; DRY=0; quit_unsloth",
+            'osascript() { echo "osascript $*"; }; DRY=0; quit_unsloth',
             rig.fork_env({"QUIT_WAIT": "2"}),
         )
-        assert result.returncode != 0 and "did not quit within 2 s" in result.stderr, result.stdout + result.stderr
+        assert result.returncode != 0 and "did not quit within 2 s" in result.stderr, (
+            result.stdout + result.stderr
+        )
         assert "osascript -e" in result.stdout
         # the default is long enough for a with_app quit (45 s of engines, then the backend)
-        assert 'QUIT_WAIT:-120' in FORK.read_text(encoding = "utf-8")
+        assert "QUIT_WAIT:-120" in FORK.read_text(encoding = "utf-8")
     finally:
         rig.close()
 
@@ -2219,10 +2606,12 @@ def test_the_install_does_not_quit_an_app_that_is_not_running(tmp_path, home):
     try:
         result = fork_fn(
             tmp_path,
-            "osascript() { echo \"osascript $*\"; }; curl() { return 7; }; DRY=0; quit_unsloth; echo done",
+            'osascript() { echo "osascript $*"; }; curl() { return 7; }; DRY=0; quit_unsloth; echo done',
             rig.fork_env(),
         )
-        assert result.returncode == 0 and "osascript" not in result.stdout and "done" in result.stdout, result.stdout + result.stderr
+        assert (
+            result.returncode == 0 and "osascript" not in result.stdout and "done" in result.stdout
+        ), result.stdout + result.stderr
     finally:
         rig.close()
 
@@ -2231,14 +2620,19 @@ def test_bash_backoff_schedule_matches_python(home):
     waits = []
     for _ in range(8):
         result = run(
-            ["bash", "-c", 'sleep() { echo "SLEEP $1"; }; . "$1"; engines_fail omlx "boom"', "_", str(ENGINES / "engines-common.sh")],
+            [
+                "bash",
+                "-c",
+                'sleep() { echo "SLEEP $1"; }; . "$1"; engines_fail omlx "boom"',
+                "_",
+                str(ENGINES / "engines-common.sh"),
+            ],
             {"ENGINES_HOME": str(home)},
         )
         assert result.returncode == 78
         waits.append(int(result.stdout.split("SLEEP ")[1].split()[0]))
     assert waits == [10, 20, 40, 80, 160, 300, 300, 300]
     assert read_fail(home, "omlx")["count"] == 8
-
 
 
 def test_swap_replaces_the_venv_keeps_old_and_records_the_marker_after(home):
@@ -2254,7 +2648,6 @@ def test_swap_replaces_the_venv_keeps_old_and_records_the_marker_after(home):
     # the entry point and pyvenv.cfg now name the live path, not omlx.new
     assert (home / "omlx" / "bin" / "omlx").read_text().startswith(f"#!{home}/omlx/bin/python")
     assert f"{home}/omlx.new" not in (home / "omlx" / "pyvenv.cfg").read_text()
-
 
 
 def test_pin_check_fails_on_a_dirty_submodule(repo_with_submodules, home):
@@ -2273,6 +2666,7 @@ def config_migrate(home, text):
 
 def test_generated_config_has_omlx_and_comfyui():
     import tomllib
+
     config = tomllib.loads((ENGINES / "engines.default.toml").read_text(encoding = "utf-8"))
     assert set(config) == {"omlx", "comfyui"}
     assert "OMLX_PEER_EVICT_URLS" not in config["omlx"]["env"]
@@ -2281,7 +2675,14 @@ def test_generated_config_has_omlx_and_comfyui():
     assert config["omlx"]["env"] == {"MallocSpaceEfficient": "1", "OMLX_SUPERVISED": "launchd"}
     comfy = config["comfyui"]
     assert comfy["port"] == 8844 and "host" not in comfy
-    assert comfy["extra_args"] == ["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--cache-none"]
+    assert comfy["extra_args"] == [
+        "--lowvram",
+        "--disable-smart-memory",
+        "--cpu-vae",
+        "--disable-all-custom-nodes",
+        "--offline",
+        "--cache-none",
+    ]
     assert comfy["env"] == {
         "PYTORCH_ENABLE_MPS_FALLBACK": "1",
         "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.5",
@@ -2289,16 +2690,19 @@ def test_generated_config_has_omlx_and_comfyui():
     }
     assert comfy["model_dirs"] == ["~/Models/comfyui"]
     # the migration copies from "# ComfyUI (bundled helper" to the end of the file
-    assert (ENGINES / "engines.default.toml").read_text(encoding = "utf-8").count("# ComfyUI (bundled helper") == 1
+    assert (ENGINES / "engines.default.toml").read_text(encoding = "utf-8").count(
+        "# ComfyUI (bundled helper"
+    ) == 1
 
 
 DEFAULT_TEXT = (ENGINES / "engines.default.toml").read_text(encoding = "utf-8")
-COMFYUI_BLOCK = DEFAULT_TEXT[DEFAULT_TEXT.index("# ComfyUI (bundled helper"):]
+COMFYUI_BLOCK = DEFAULT_TEXT[DEFAULT_TEXT.index("# ComfyUI (bundled helper") :]
 
 
 def test_the_comfyui_section_is_appended_once_after_one_blank_line_with_a_backup(home):
     import tomllib
-    original = '# saved\n[omlx]\nport = 9000\n'
+
+    original = "# saved\n[omlx]\nport = 9000\n"
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
     assert "appended [comfyui] section" in result.stdout
@@ -2319,10 +2723,13 @@ def test_the_appended_block_is_byte_identical_to_the_default_files(home):
     assert config.read_text().endswith(COMFYUI_BLOCK)
 
 
-@pytest.mark.parametrize("original,joined", [
-    ("[omlx]\nport = 1", "[omlx]\nport = 1\n\n"),      # no final newline
-    ("[omlx]\nport = 1\n\n", "[omlx]\nport = 1\n\n"),  # already a blank line: not doubled
-])
+@pytest.mark.parametrize(
+    "original,joined",
+    [
+        ("[omlx]\nport = 1", "[omlx]\nport = 1\n\n"),  # no final newline
+        ("[omlx]\nport = 1\n\n", "[omlx]\nport = 1\n\n"),  # already a blank line: not doubled
+    ],
+)
 def test_the_blank_line_before_the_appended_section_is_exactly_one(home, original, joined):
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
@@ -2332,19 +2739,26 @@ def test_the_blank_line_before_the_appended_section_is_exactly_one(home, origina
 WM = 'PYTORCH_MPS_LOW_WATERMARK_RATIO = "0.5"\nPYTORCH_MPS_HIGH_WATERMARK_RATIO = "0.8"\n'
 
 
-@pytest.mark.parametrize("text", [
-    f'[omlx]\nport = 1\n[comfyui]\nport = 9999\n[comfyui.env]\n{WM}',
-    f'[omlx]\nport = 1\n[comfyui.env]\nX = "1"\n{WM}',
-    f'[ comfyui ]\nport = 5\n[ comfyui.env ]\n{WM}',
-    # a customized extra_args stays, and so do user-chosen watermark values
-    '[comfyui]\nextra_args = ["--lowvram"]\n[comfyui.env]\nPYTORCH_MPS_LOW_WATERMARK_RATIO = "0.3"\nPYTORCH_MPS_HIGH_WATERMARK_RATIO = "1.0"\n',
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"[omlx]\nport = 1\n[comfyui]\nport = 9999\n[comfyui.env]\n{WM}",
+        f'[omlx]\nport = 1\n[comfyui.env]\nX = "1"\n{WM}',
+        f"[ comfyui ]\nport = 5\n[ comfyui.env ]\n{WM}",
+        # a customized extra_args stays, and so do user-chosen watermark values
+        '[comfyui]\nextra_args = ["--lowvram"]\n[comfyui.env]\nPYTORCH_MPS_LOW_WATERMARK_RATIO = "0.3"\nPYTORCH_MPS_HIGH_WATERMARK_RATIO = "1.0"\n',
+    ],
+)
 def test_an_existing_comfyui_section_is_left_untouched(home, text):
     config = home / "engines.toml"
     config.write_text(text)
     before = config.stat().st_mtime_ns
     result = build_fn(home, "migrate_config")
-    assert result.returncode == 0 and config.read_text() == text and config.stat().st_mtime_ns == before
+    assert (
+        result.returncode == 0
+        and config.read_text() == text
+        and config.stat().st_mtime_ns == before
+    )
     assert not list(home.glob("engines.toml.bak-*"))
 
 
@@ -2354,16 +2768,26 @@ NEW_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--cpu-vae", "-
 
 def test_an_old_generated_comfyui_section_gets_cache_none_and_the_watermarks_in_one_backup(home):
     import tomllib
+
     original = f'# mine\n[comfyui]\nport = 8844\n# flags\n{OLD_ARGS}\n\n[comfyui.env]\nPYTORCH_ENABLE_MPS_FALLBACK = "1"\n'
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
-    assert "extra_args gained --cache-none" in result.stdout and "added PYTORCH_MPS_LOW_WATERMARK_RATIO" in result.stdout
+    assert (
+        "extra_args gained --cache-none" in result.stdout
+        and "added PYTORCH_MPS_LOW_WATERMARK_RATIO" in result.stdout
+    )
     text = config.read_text()
-    assert text.startswith(f'# mine\n[comfyui]\nport = 8844\n# flags\n{NEW_ARGS}\n\n[comfyui.env]\nPYTORCH_ENABLE_MPS_FALLBACK = "1"\n# Reclaim')
+    assert text.startswith(
+        f'# mine\n[comfyui]\nport = 8844\n# flags\n{NEW_ARGS}\n\n[comfyui.env]\nPYTORCH_ENABLE_MPS_FALLBACK = "1"\n# Reclaim'
+    )
     assert text.endswith(WM)
     data = tomllib.loads(text)["comfyui"]
     assert data["extra_args"][-1] == "--cache-none"
-    assert data["env"] == {"PYTORCH_ENABLE_MPS_FALLBACK": "1", "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.5", "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8"}
+    assert data["env"] == {
+        "PYTORCH_ENABLE_MPS_FALLBACK": "1",
+        "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.5",
+        "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8",
+    }
     backups = list(home.glob("engines.toml.bak-*"))
     assert len(backups) == 1 and backups[0].read_text() == original
     before = config.stat().st_mtime_ns
@@ -2374,34 +2798,46 @@ def test_an_old_generated_comfyui_section_gets_cache_none_and_the_watermarks_in_
 
 def test_the_watermarks_go_into_the_env_section_even_when_another_section_follows(home):
     import tomllib
+
     original = '[comfyui]\nport = 1\n[comfyui.env]\nA = "1"\n\n# next\n[other]\nx = 1\n'
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
     data = tomllib.loads(config.read_text())
-    assert data["comfyui"]["env"]["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] == "0.8" and data["other"] == {"x": 1}
+    assert data["comfyui"]["env"]["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] == "0.8" and data[
+        "other"
+    ] == {"x": 1}
     assert config.read_text().index("PYTORCH_MPS_LOW") < config.read_text().index("[other]")
 
 
 def test_a_comfyui_section_without_an_env_section_gets_a_new_one(home):
     import tomllib
-    config, result = config_migrate(home, '[comfyui]\nport = 1')
+
+    config, result = config_migrate(home, "[comfyui]\nport = 1")
     assert result.returncode == 0, result.stderr
-    assert config.read_text().startswith('[comfyui]\nport = 1\n\n[comfyui.env]\n')
-    assert tomllib.loads(config.read_text())["comfyui"]["env"]["PYTORCH_MPS_LOW_WATERMARK_RATIO"] == "0.5"
+    assert config.read_text().startswith("[comfyui]\nport = 1\n\n[comfyui.env]\n")
+    assert (
+        tomllib.loads(config.read_text())["comfyui"]["env"]["PYTORCH_MPS_LOW_WATERMARK_RATIO"]
+        == "0.5"
+    )
 
 
 def test_only_the_missing_watermark_is_added_and_a_customized_extra_args_is_kept(home):
     import tomllib
+
     original = '[comfyui]\nextra_args = ["--lowvram", "--offline"]\n[comfyui.env]\nPYTORCH_MPS_LOW_WATERMARK_RATIO = "0.3"\n'
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
     assert "--cache-none" not in config.read_text()
     env = tomllib.loads(config.read_text())["comfyui"]["env"]
-    assert env == {"PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.3", "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8"}
+    assert env == {
+        "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.3",
+        "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8",
+    }
 
 
 def test_an_inline_env_table_is_left_alone_instead_of_producing_invalid_toml(home):
     import tomllib
+
     original = '[comfyui]\nenv = { A = "1" }\n'
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
@@ -2427,24 +2863,43 @@ def test_a_fresh_install_gets_the_default_file_with_the_comfyui_section(home, tm
 def test_peer_url_removal_also_removes_the_comment_the_old_migration_wrote(home):
     note = "# oMLX asks the ds4 launcher to unload when it needs memory (added by the engines.toml migration)."
     peer = 'OMLX_PEER_EVICT_URLS = "http://127.0.0.1:8001"'
-    config, result = config_migrate(home, f'[omlx.env]\nMallocSpaceEfficient = "1"\n{note}\n{peer}\n[ds4]\nhost = "0.0.0.0"\n[comfyui.env]\n{WM}')
+    config, result = config_migrate(
+        home,
+        f'[omlx.env]\nMallocSpaceEfficient = "1"\n{note}\n{peer}\n[ds4]\nhost = "0.0.0.0"\n[comfyui.env]\n{WM}',
+    )
     assert result.returncode == 0, result.stderr
-    assert config.read_text() == f'[omlx.env]\nMallocSpaceEfficient = "1"\n[ds4]\nhost = "0.0.0.0"\n[comfyui.env]\n{WM}'
+    assert (
+        config.read_text()
+        == f'[omlx.env]\nMallocSpaceEfficient = "1"\n[ds4]\nhost = "0.0.0.0"\n[comfyui.env]\n{WM}'
+    )
 
 
 def test_peer_url_removal_keeps_other_comments_and_a_non_adjacent_note(home):
     note = "# oMLX asks the ds4 launcher to unload."
     peer = 'OMLX_PEER_EVICT_URLS = "http://127.0.0.1:8001"'
-    config, result = config_migrate(home, f'[omlx.env]\n{note}\nMallocSpaceEfficient = "1"\n# my own comment\n{peer}\n[comfyui.env]\n{WM}')
+    config, result = config_migrate(
+        home,
+        f'[omlx.env]\n{note}\nMallocSpaceEfficient = "1"\n# my own comment\n{peer}\n[comfyui.env]\n{WM}',
+    )
     assert result.returncode == 0, result.stderr
-    assert config.read_text() == f'[omlx.env]\n{note}\nMallocSpaceEfficient = "1"\n# my own comment\n[comfyui.env]\n{WM}'
-    other = 'x = 1\n# oMLX asks something else\n' + f'[omlx.env]\n# oMLX asks something else\n{peer}\n[comfyui.env]\n{WM}'
+    assert (
+        config.read_text()
+        == f'[omlx.env]\n{note}\nMallocSpaceEfficient = "1"\n# my own comment\n[comfyui.env]\n{WM}'
+    )
+    other = (
+        "x = 1\n# oMLX asks something else\n"
+        + f"[omlx.env]\n# oMLX asks something else\n{peer}\n[comfyui.env]\n{WM}"
+    )
     config, result = config_migrate(home, other)
-    assert config.read_text() == f'x = 1\n# oMLX asks something else\n[omlx.env]\n# oMLX asks something else\n[comfyui.env]\n{WM}'
+    assert (
+        config.read_text()
+        == f"x = 1\n# oMLX asks something else\n[omlx.env]\n# oMLX asks something else\n[comfyui.env]\n{WM}"
+    )
 
 
 def test_peer_url_removal_preserves_config_and_backs_up_once(home):
     import tomllib
+
     original = '# saved\n[omlx]\nport = 9000\n[omlx.env]\nMallocSpaceEfficient = "1"\nOMLX_PEER_EVICT_URLS = "http://127.0.0.1:8001"\n[ds4]\nhost = "0.0.0.0"\n'
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
@@ -2460,17 +2915,29 @@ def test_peer_url_removal_preserves_config_and_backs_up_once(home):
     assert list(home.glob("engines.toml.bak-*")) == backups
 
 
-RETIRED_LINES = 'OMLX_QWEN35_SPARSE_BOUNDARIES = "1"\nOMLX_NAX = "1"\nOMLX_QWEN35_QMM_NAX_VARIANT = "0"\n'
+RETIRED_LINES = (
+    'OMLX_QWEN35_SPARSE_BOUNDARIES = "1"\nOMLX_NAX = "1"\nOMLX_QWEN35_QMM_NAX_VARIANT = "0"\n'
+)
 
 
 def test_the_retired_debug_switches_are_removed_with_a_backup_and_a_second_run_does_nothing(home):
     import tomllib
+
     original = f'# saved\n[omlx]\nport = 9000\n[omlx.env]\n{RETIRED_LINES}MallocSpaceEfficient = "1"\nOMLX_SUPERVISED = "launchd"\n[comfyui.env]\n{WM}'
     config, result = config_migrate(home, original)
     assert result.returncode == 0, result.stderr
-    assert "removed retired debug switches: OMLX_QWEN35_SPARSE_BOUNDARIES, OMLX_NAX, OMLX_QWEN35_QMM_NAX_VARIANT" in result.stdout
-    assert config.read_text() == f'# saved\n[omlx]\nport = 9000\n[omlx.env]\nMallocSpaceEfficient = "1"\nOMLX_SUPERVISED = "launchd"\n[comfyui.env]\n{WM}'
-    assert tomllib.loads(config.read_text())["omlx"]["env"] == {"MallocSpaceEfficient": "1", "OMLX_SUPERVISED": "launchd"}
+    assert (
+        "removed retired debug switches: OMLX_QWEN35_SPARSE_BOUNDARIES, OMLX_NAX, OMLX_QWEN35_QMM_NAX_VARIANT"
+        in result.stdout
+    )
+    assert (
+        config.read_text()
+        == f'# saved\n[omlx]\nport = 9000\n[omlx.env]\nMallocSpaceEfficient = "1"\nOMLX_SUPERVISED = "launchd"\n[comfyui.env]\n{WM}'
+    )
+    assert tomllib.loads(config.read_text())["omlx"]["env"] == {
+        "MallocSpaceEfficient": "1",
+        "OMLX_SUPERVISED": "launchd",
+    }
     backups = list(home.glob("engines.toml.bak-*"))
     assert len(backups) == 1 and backups[0].read_text() == original
     before = config.stat().st_mtime_ns
@@ -2499,12 +2966,15 @@ def test_the_retired_switches_and_the_peer_url_go_in_one_pass_and_one_backup(hom
     assert [b.read_text() for b in home.glob("engines.toml.bak-*")] == [original]
 
 
-@pytest.mark.parametrize("text", [
-    f'[omlx]\nport = 9000\n[comfyui.env]\n{WM}',
-    f'[omlx.env]\nOMLX_PEER_EVICT_URLS = "http://127.0.0.1:9999"\n[comfyui.env]\n{WM}',
-    f'[other]\nOMLX_PEER_EVICT_URLS = "http://127.0.0.1:8001"\n[comfyui.env]\n{WM}',
-    '[omlx.env\ninvalid TOML',
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"[omlx]\nport = 9000\n[comfyui.env]\n{WM}",
+        f'[omlx.env]\nOMLX_PEER_EVICT_URLS = "http://127.0.0.1:9999"\n[comfyui.env]\n{WM}',
+        f'[other]\nOMLX_PEER_EVICT_URLS = "http://127.0.0.1:8001"\n[comfyui.env]\n{WM}',
+        "[omlx.env\ninvalid TOML",
+    ],
+)
 def test_config_noop_never_writes_or_backs_up(home, text):
     config = home / "engines.toml"
     config.write_text(text)
@@ -2520,7 +2990,12 @@ def test_staging_removes_previous_engine_resources(home):
     (staging / "obsolete-resource").write_text("old")
     result = build_fn(home, 'STAGING="$ENGINES_HOME/staging"; stage_wrappers')
     assert result.returncode == 0, result.stderr
-    assert {p.name for p in staging.iterdir()} == {"omlx-launch", "comfyui-launch", "engines-common.sh", "engines_launch.py"}
+    assert {p.name for p in staging.iterdir()} == {
+        "omlx-launch",
+        "comfyui-launch",
+        "engines-common.sh",
+        "engines_launch.py",
+    }
     assert all(os.access(staging / p.name, os.X_OK) for p in staging.iterdir())
 
 
@@ -2534,10 +3009,19 @@ def test_install_unregisters_using_old_bundle_before_swap():
 def test_helper_cleanup_with_no_current_label_calls_old_cli(home, tmp_path):
     # No HTTP server or launchctl: a stand-in old app records the unregister attempt.
     binary = tmp_path / "Old.app" / "Contents" / "MacOS" / "unsloth-studio"
-    binary.parent.mkdir(parents=True)
-    binary.write_text('#!/bin/sh\n# --engine-helpers\nif [ "$2" = status ]; then echo \'{"helpers":[]}\'; else echo "$2" >>"$UNSLOTH_ENGINES_HOME/cli-calls"; fi\n')
+    binary.parent.mkdir(parents = True)
+    binary.write_text(
+        '#!/bin/sh\n# --engine-helpers\nif [ "$2" = status ]; then echo \'{"helpers":[]}\'; else echo "$2" >>"$UNSLOTH_ENGINES_HOME/cli-calls"; fi\n'
+    )
     binary.chmod(0o755)
-    result = run(["bash", "-c", f'log() {{ :; }}; warn() {{ :; }}; die() {{ exit 1; }}; run() {{ "$@"; }}; DRY=0; . "{SCRIPTS}/engines-lib.sh"; helper_loaded() {{ return 1; }}; helpers_stop; echo "owed=${{#STOPPED_HELPERS[@]}}"'], env_for(home, HELPER_APP=str(tmp_path / "Old.app")))
+    result = run(
+        [
+            "bash",
+            "-c",
+            f'log() {{ :; }}; warn() {{ :; }}; die() {{ exit 1; }}; run() {{ "$@"; }}; DRY=0; . "{SCRIPTS}/engines-lib.sh"; helper_loaded() {{ return 1; }}; helpers_stop; echo "owed=${{#STOPPED_HELPERS[@]}}"',
+        ],
+        env_for(home, HELPER_APP = str(tmp_path / "Old.app")),
+    )
     assert result.returncode == 0, result.stderr
     assert (home / "cli-calls").read_text() == "unregister\n"
     assert "owed=0" in result.stdout
@@ -2546,19 +3030,20 @@ def test_helper_cleanup_with_no_current_label_calls_old_cli(home, tmp_path):
 
 def test_update_refuses_while_an_engine_is_busy_and_stages_nothing(rig):
     (rig.home / "omlx-busy").write_text("1")
-    result = rig.update(STAGE_VERSION="new")
+    result = rig.update(STAGE_VERSION = "new")
     assert result.returncode != 0 and "oMLX is busy" in result.stderr
     assert not any(c.startswith("fake stage") for c in rig.calls()) and helpers_touched(rig) == []
     assert (rig.home / "omlx" / "VERSION").read_text() == "old"
-
 
 
 def test_update_stops_on_a_model_busy_unload_without_forcing_it(rig):
     # idle by /api/status, but oMLX answers 409 model_busy to the graceful unload (a client raced in)
     (rig.home / "omlx-loaded").write_text("1")
     (rig.home / "omlx-unload-busy").write_text("1")
-    result = rig.update(STAGE_VERSION="new")
-    assert result.returncode != 0 and "refused to unload" in result.stderr and "busy" in result.stderr
+    result = rig.update(STAGE_VERSION = "new")
+    assert (
+        result.returncode != 0 and "refused to unload" in result.stderr and "busy" in result.stderr
+    )
     calls = rig.calls()
     assert "omlx-unload-busy" in calls
     assert "omlx-unload-force" not in calls and "omlx-unload" not in calls
@@ -2588,7 +3073,6 @@ def test_a_failed_unregister_still_restarts_the_helper_that_was_stopped(tmp_path
         rig.close()
 
 
-
 def test_a_port_gate_timeout_restarts_the_stopped_helpers(tmp_path, home):
     rig = Rig(tmp_path, home)
     try:
@@ -2600,9 +3084,15 @@ def test_a_port_gate_timeout_restarts_the_stopped_helpers(tmp_path, home):
             result = install_app_rig(
                 tmp_path, rig, {"ENGINE_PORTS": f"{rig.omlx_port} {port}", "PORT_GATE_TIMEOUT": "2"}
             )
-        assert result.returncode != 0 and "ports still held" in result.stderr, result.stdout + result.stderr
+        assert result.returncode != 0 and "ports still held" in result.stderr, (
+            result.stdout + result.stderr
+        )
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "old"
-        assert rig.cli_calls() == ["engine-helpers unregister", "engine-helpers register omlx", "engine-helpers register comfyui"]
+        assert rig.cli_calls() == [
+            "engine-helpers unregister",
+            "engine-helpers register omlx",
+            "engine-helpers register comfyui",
+        ]
         assert all(rig.loaded(label) for label in rig.labels)
     finally:
         rig.close()
@@ -2611,8 +3101,8 @@ def test_a_port_gate_timeout_restarts_the_stopped_helpers(tmp_path, home):
 def test_a_busy_engine_blocks_the_app_swap_and_leaves_the_app_alone(tmp_path, home):
     rig = Rig(tmp_path, home)
     try:
-        make_app(tmp_path / "dist" / "Unsloth.app", "new", cli="cli")
-        make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli="cli")
+        make_app(tmp_path / "dist" / "Unsloth.app", "new", cli = "cli")
+        make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli = "cli")
         (home / "omlx-busy").write_text("1")
         result = fork_fn(tmp_path, "codesign() { :; }; DRY=0; install_app", rig.fork_env())
         assert result.returncode != 0 and "oMLX is busy" in result.stderr
@@ -2620,7 +3110,6 @@ def test_a_busy_engine_blocks_the_app_swap_and_leaves_the_app_alone(tmp_path, ho
         assert helpers_touched(rig) == []
     finally:
         rig.close()
-
 
 
 def test_a_port_gate_timeout_after_the_backend_swap_restores_everything(tmp_path, home):
@@ -2633,7 +3122,7 @@ def test_a_port_gate_timeout_after_the_backend_swap_restores_everything(tmp_path
             result = txn(
                 tmp_path,
                 rig,
-                extra_env={
+                extra_env = {
                     "ENGINE_PORTS": f"{rig.omlx_port} {held.getsockname()[1]}",
                     "PORT_GATE_TIMEOUT": "2",
                 },
@@ -2642,7 +3131,6 @@ def test_a_port_gate_timeout_after_the_backend_swap_restores_everything(tmp_path
         assert_rolled_back(tmp_path, rig, result)
     finally:
         rig.close()
-
 
 
 # --- migration over a pre-removal app: the legacy ds4 helper ------------------------------------
@@ -2660,7 +3148,11 @@ def test_a_legacy_ds4_job_left_after_the_first_unregister_is_unregistered_again(
         assert "the legacy ai.unsloth.studio.ds4 job is gone" in result.stdout
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "new"
         # unregister twice through the OLD app, then register through the new one
-        assert rig.cli_calls() == ["engine-helpers unregister", "engine-helpers unregister", "engine-helpers register omlx"]
+        assert rig.cli_calls() == [
+            "engine-helpers unregister",
+            "engine-helpers unregister",
+            "engine-helpers register omlx",
+        ]
         assert not rig.loaded(LEGACY_LABEL)
         # the launcher was seen idle, so it was asked to stop while idle
         assert "ds4-stop /admin/stop?if_idle=1" in rig.calls()
@@ -2669,11 +3161,15 @@ def test_a_legacy_ds4_job_left_after_the_first_unregister_is_unregistered_again(
         rig.close()
 
 
-def test_a_legacy_ds4_job_that_survives_both_unregisters_fails_the_install_and_rolls_back(tmp_path, home):
+def test_a_legacy_ds4_job_that_survives_both_unregisters_fails_the_install_and_rolls_back(
+    tmp_path, home
+):
     rig = Rig(tmp_path, home)
     try:
         rig.start_legacy_ds4()
-        result = txn(tmp_path, rig, extra_env={"FAKE_LEGACY_DS4_STICKY": "99", "LEGACY_DS4_WAIT": "1"})
+        result = txn(
+            tmp_path, rig, extra_env = {"FAKE_LEGACY_DS4_STICKY": "99", "LEGACY_DS4_WAIT": "1"}
+        )
         assert "still loaded after 1 s" in result.stderr, result.stdout + result.stderr
         assert_rolled_back(tmp_path, rig, result)
         assert not any(c.startswith("mv ") for c in rig.calls())
@@ -2682,12 +3178,18 @@ def test_a_legacy_ds4_job_that_survives_both_unregisters_fails_the_install_and_r
 
 
 @pytest.mark.parametrize("state", [{"busy": True}, {"starting": True}])
-def test_a_busy_legacy_ds4_launcher_refuses_the_install_before_anything_stops(tmp_path, home, state):
+def test_a_busy_legacy_ds4_launcher_refuses_the_install_before_anything_stops(
+    tmp_path, home, state
+):
     rig = Rig(tmp_path, home)
     try:
         rig.start_legacy_ds4(**state)
         result = install_app_rig(tmp_path, rig)
-        assert result.returncode != 0 and "legacy DwarfStar launcher" in result.stderr and "busy or starting" in result.stderr
+        assert (
+            result.returncode != 0
+            and "legacy DwarfStar launcher" in result.stderr
+            and "busy or starting" in result.stderr
+        )
         assert (tmp_path / "Apps" / "Unsloth.app" / "Contents" / "marker").read_text() == "old"
         assert helpers_touched(rig) == []
         assert not any(c.startswith("ds4-stop") for c in rig.calls())
@@ -2695,14 +3197,18 @@ def test_a_busy_legacy_ds4_launcher_refuses_the_install_before_anything_stops(tm
         rig.close()
 
 
-def test_the_idle_check_and_the_port_gate_ignore_a_legacy_launcher_that_is_not_there(tmp_path, home):
+def test_the_idle_check_and_the_port_gate_ignore_a_legacy_launcher_that_is_not_there(
+    tmp_path, home
+):
     rig = Rig(tmp_path, home)
     try:
         with socket.socket() as held:
             held.bind(("127.0.0.1", 0))
             held.listen()
             # a stranger on a legacy port with no launcher answering: not watched, not refused
-            result = install_app_rig(tmp_path, rig, {"LEGACY_DS4_PORTS": str(held.getsockname()[1])})
+            result = install_app_rig(
+                tmp_path, rig, {"LEGACY_DS4_PORTS": str(held.getsockname()[1])}
+            )
         assert result.returncode == 0, result.stdout + result.stderr
         assert not any(c.startswith("ds4-stop") for c in rig.calls())
     finally:
@@ -2714,7 +3220,9 @@ def test_the_port_gate_watches_the_legacy_ports_only_when_the_launcher_was_seen(
         'log() { :; }; warn() { :; }; die() { exit 1; }; DRY=0; . "%s/engines-lib.sh"; '
         'echo "unseen=$(gate_ports ai.unsloth.studio.omlx)"; LEGACY_DS4_SEEN=1; echo "seen=$(gate_ports ai.unsloth.studio.omlx)"'
     ) % SCRIPTS
-    result = run(["bash", "-c", snippet], env_for(home, ENGINE_PORTS="1111", LEGACY_DS4_PORTS="2222 3333"))
+    result = run(
+        ["bash", "-c", snippet], env_for(home, ENGINE_PORTS = "1111", LEGACY_DS4_PORTS = "2222 3333")
+    )
     assert result.returncode == 0, result.stderr
     assert "unseen=1111\n" in result.stdout and "seen=1111 2222 3333" in result.stdout
 
@@ -2731,8 +3239,8 @@ def test_an_idle_legacy_launcher_is_stopped_during_the_quiesce(tmp_path, home):
 
 
 def test_a_busy_legacy_launcher_is_refused_by_the_update_script_too(rig):
-    rig.start_legacy_ds4(busy=True)
-    result = rig.update(STAGE_VERSION="new")
+    rig.start_legacy_ds4(busy = True)
+    result = rig.update(STAGE_VERSION = "new")
     assert result.returncode != 0 and "legacy DwarfStar launcher" in result.stderr
     assert helpers_touched(rig) == []
 
@@ -2745,7 +3253,10 @@ OMLX_LABEL = "ai.unsloth.studio.omlx"
 
 
 def status_json(rig, **env):
-    result = run([str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "status"], {**rig.env, **env})
+    result = run(
+        [str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "status"],
+        {**rig.env, **env},
+    )
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -2753,16 +3264,19 @@ def status_json(rig, **env):
 def test_the_status_lists_both_helpers_with_wanted_and_the_cli_version(rig):
     status = status_json(rig)
     assert status["cli"] == 2
-    assert [(h["name"], h["wanted"]) for h in status["helpers"]] == [("omlx", True), ("comfyui", False)]
+    assert [(h["name"], h["wanted"]) for h in status["helpers"]] == [
+        ("omlx", True),
+        ("comfyui", False),
+    ]
     # ComfyUI is off until the user turns it on; the master switch gates both
-    rig.set_desktop("always", helpers={"comfyui": True})
+    rig.set_desktop("always", helpers = {"comfyui": True})
     assert [h["wanted"] for h in status_json(rig)["helpers"]] == [True, True]
-    rig.set_desktop("always", enabled=False, helpers={"comfyui": True})
+    rig.set_desktop("always", enabled = False, helpers = {"comfyui": True})
     assert [h["wanted"] for h in status_json(rig)["helpers"]] == [False, False]
 
 
 def test_an_old_app_has_no_cli_field_and_one_helper(rig):
-    status = status_json(rig, FAKE_CLI_V1="1")
+    status = status_json(rig, FAKE_CLI_V1 = "1")
     assert "cli" not in status and [h["name"] for h in status["helpers"]] == ["omlx"]
     assert lib_fn(rig, 'helper_cli_v2 "$(helper_cli)"').returncode == 0
     assert lib_fn(rig, 'helper_cli_v2 "$(helper_cli)"', {"FAKE_CLI_V1": "1"}).returncode != 0
@@ -2773,7 +3287,7 @@ def test_the_untargeted_register_starts_the_chosen_helpers_only(rig):
     assert run([cli, "--engine-helpers", "unregister"], rig.env).returncode == 0
     assert run([cli, "--engine-helpers", "register"], rig.env).returncode == 0
     assert rig.loaded(OMLX_LABEL) and not rig.loaded(COMFYUI_LABEL)
-    rig.set_desktop("always", helpers={"omlx": False, "comfyui": True})
+    rig.set_desktop("always", helpers = {"omlx": False, "comfyui": True})
     assert run([cli, "--engine-helpers", "unregister"], rig.env).returncode == 0
     assert run([cli, "--engine-helpers", "register"], rig.env).returncode == 0
     assert rig.loaded(COMFYUI_LABEL) and not rig.loaded(OMLX_LABEL)
@@ -2788,7 +3302,10 @@ def test_an_idle_check_dies_on_a_busy_comfyui(rig):
     (rig.home / "comfyui-busy").write_text("1")
     result = lib_fn(rig, "engines_require_idle")
     assert result.returncode != 0
-    assert "ComfyUI has 1 jobs running or queued" in result.stderr and "Settings > Engines" in result.stderr
+    assert (
+        "ComfyUI has 1 jobs running or queued" in result.stderr
+        and "Settings > Engines" in result.stderr
+    )
     (rig.home / "comfyui-pending").write_text("1")
     assert "ComfyUI has 2 jobs" in lib_fn(rig, "engines_require_idle").stderr
     for name in ("comfyui-busy", "comfyui-pending"):
@@ -2797,7 +3314,10 @@ def test_an_idle_check_dies_on_a_busy_comfyui(rig):
 
 
 def test_an_unreadable_comfyui_queue_counts_as_busy(rig):
-    result = lib_fn(rig, 'echo "not json" | comfyui_busy_count; echo "{}" | comfyui_busy_count; echo \'{"queue_running":[],"queue_pending":[]}\' | comfyui_busy_count')
+    result = lib_fn(
+        rig,
+        'echo "not json" | comfyui_busy_count; echo "{}" | comfyui_busy_count; echo \'{"queue_running":[],"queue_pending":[]}\' | comfyui_busy_count',
+    )
     assert result.stdout.split() == ["1", "1", "0"]
 
 
@@ -2817,10 +3337,14 @@ def test_the_quiesce_can_be_limited_to_one_engine(rig):
     rig.enable_comfyui()
     (rig.home / "omlx-loaded").write_text("1")
     assert lib_fn(rig, "engines_quiesce comfyui").returncode == 0
-    assert "omlx-unload" not in rig.calls() and any(c.startswith("comfyui-free") for c in rig.calls())
+    assert "omlx-unload" not in rig.calls() and any(
+        c.startswith("comfyui-free") for c in rig.calls()
+    )
     (rig.lc / "calls.log").unlink()
     assert lib_fn(rig, "engines_quiesce omlx").returncode == 0
-    assert "omlx-unload" in rig.calls() and not any(c.startswith("comfyui-free") for c in rig.calls())
+    assert "omlx-unload" in rig.calls() and not any(
+        c.startswith("comfyui-free") for c in rig.calls()
+    )
 
 
 def test_a_failed_comfyui_free_is_a_warning_not_a_failure(rig):
@@ -2833,7 +3357,11 @@ def test_a_failed_comfyui_free_is_a_warning_not_a_failure(rig):
 
 def test_an_absent_comfyui_is_nothing_to_free(rig):
     result = lib_fn(rig, "engines_quiesce")
-    assert result.returncode == 0 and "ComfyUI: " in result.stdout and "nothing to free" in result.stdout
+    assert (
+        result.returncode == 0
+        and "ComfyUI: " in result.stdout
+        and "nothing to free" in result.stdout
+    )
     assert not any(c.startswith("comfyui-free") for c in rig.calls())
 
 
@@ -2852,17 +3380,26 @@ def test_both_loaded_helpers_are_stopped_together_and_registered_by_name(rig):
     result = lib_fn(rig, 'helpers_stop; echo "owed=${STOPPED_HELPERS[*]}"; helpers_start')
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"owed={OMLX_LABEL} {COMFYUI_LABEL}" in result.stdout
-    assert rig.cli_calls() == ["engine-helpers unregister", "engine-helpers register omlx", "engine-helpers register comfyui"]
+    assert rig.cli_calls() == [
+        "engine-helpers unregister",
+        "engine-helpers register omlx",
+        "engine-helpers register comfyui",
+    ]
     assert rig.loaded(OMLX_LABEL) and rig.loaded(COMFYUI_LABEL)
     assert_no_launchd_start(rig)
 
 
 def test_a_subset_is_stopped_by_name_and_leaves_the_other_helper_running(rig):
     rig.enable_comfyui()
-    result = lib_fn(rig, f'helpers_stop {COMFYUI_LABEL}; echo "owed=${{STOPPED_HELPERS[*]}}"; helpers_start')
+    result = lib_fn(
+        rig, f'helpers_stop {COMFYUI_LABEL}; echo "owed=${{STOPPED_HELPERS[*]}}"; helpers_start'
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"owed={COMFYUI_LABEL}" in result.stdout
-    assert rig.cli_calls() == ["engine-helpers unregister comfyui", "engine-helpers register comfyui"]
+    assert rig.cli_calls() == [
+        "engine-helpers unregister comfyui",
+        "engine-helpers register comfyui",
+    ]
     assert rig.loaded(OMLX_LABEL) and rig.loaded(COMFYUI_LABEL)
 
 
@@ -2882,7 +3419,9 @@ def test_an_old_app_gets_the_plain_register_and_never_a_target(rig):
 
 
 def test_an_old_app_cannot_bring_comfyui_back_and_says_so(rig):
-    result = lib_fn(rig, f"STOPPED_HELPERS=({OMLX_LABEL} {COMFYUI_LABEL}); helpers_start", {"FAKE_CLI_V1": "1"})
+    result = lib_fn(
+        rig, f"STOPPED_HELPERS=({OMLX_LABEL} {COMFYUI_LABEL}); helpers_start", {"FAKE_CLI_V1": "1"}
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"cannot register {COMFYUI_LABEL}" in result.stderr
     assert rig.cli_calls() == ["engine-helpers register"]
@@ -2891,8 +3430,11 @@ def test_an_old_app_cannot_bring_comfyui_back_and_says_so(rig):
 
 def test_with_app_and_the_app_closed_leaves_both_helpers_stopped(rig):
     rig.enable_comfyui()
-    rig.set_desktop("with_app", helpers={"omlx": True, "comfyui": True})
-    result = lib_fn(rig, 'helpers_stop; helpers_start; echo "owed=${STOPPED_HELPERS[*]-} left=$HELPERS_LEFT_STOPPED"')
+    rig.set_desktop("with_app", helpers = {"omlx": True, "comfyui": True})
+    result = lib_fn(
+        rig,
+        'helpers_stop; helpers_start; echo "owed=${STOPPED_HELPERS[*]-} left=$HELPERS_LEFT_STOPPED"',
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip().splitlines()[-1] == "owed= left=1"
     assert rig.cli_calls() == ["engine-helpers unregister"]
@@ -2904,13 +3446,26 @@ def test_the_port_gate_covers_the_comfyui_port_and_follows_the_labels(rig):
     try:
         held.bind(("127.0.0.1", rig.comfyui_port))
         held.listen()
-        every = lib_fn(rig, f"wait_ports_free {OMLX_LABEL} {COMFYUI_LABEL}", {"PORT_GATE_TIMEOUT": "2"})
+        every = lib_fn(
+            rig, f"wait_ports_free {OMLX_LABEL} {COMFYUI_LABEL}", {"PORT_GATE_TIMEOUT": "2"}
+        )
         assert every.returncode != 0 and "ports still held" in every.stderr
         # no label, no engine port: nothing is waited for
         none = lib_fn(rig, "wait_ports_free", {"PORT_GATE_TIMEOUT": "2"})
         assert none.returncode == 0 and "no engine port to wait for" in none.stdout
         # the oMLX helper alone is stopped: ComfyUI keeping its port is not a reason to wait
-        assert run([str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "unregister", "omlx"], rig.env).returncode == 0
+        assert (
+            run(
+                [
+                    str(rig.app / "Contents/MacOS/unsloth-studio"),
+                    "--engine-helpers",
+                    "unregister",
+                    "omlx",
+                ],
+                rig.env,
+            ).returncode
+            == 0
+        )
         only_omlx = lib_fn(rig, f"wait_ports_free {OMLX_LABEL}", {"PORT_GATE_TIMEOUT": "2"})
         assert only_omlx.returncode == 0, only_omlx.stdout + only_omlx.stderr
         only_comfyui = lib_fn(rig, f"wait_ports_free {COMFYUI_LABEL}", {"PORT_GATE_TIMEOUT": "2"})
@@ -2923,7 +3478,7 @@ def test_the_health_wait_checks_each_expected_engine(rig):
     rig.enable_comfyui()
     ok = lib_fn(rig, "wait_engines_healthy 3 1 1")
     assert ok.returncode == 0, ok.stdout + ok.stderr
-    (rig.home / "comfyui").mkdir(exist_ok=True)
+    (rig.home / "comfyui").mkdir(exist_ok = True)
     (rig.home / "comfyui" / "VERSION").write_text("bad")
     assert lib_fn(rig, "wait_engines_healthy 1 1 1").returncode != 0
     # not expecting ComfyUI: its bad answer does not matter; the two-argument form still works
@@ -2935,19 +3490,25 @@ def test_the_dry_run_of_the_helper_cycle_lists_both_helpers(rig):
     result = lib_fn(rig, "DRY=1; helpers_stop; helpers_start")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "--engine-helpers unregister" in result.stdout
-    assert "--engine-helpers register omlx" in result.stdout and "--engine-helpers register comfyui" in result.stdout
+    assert (
+        "--engine-helpers register omlx" in result.stdout
+        and "--engine-helpers register comfyui" in result.stdout
+    )
     assert rig.cli_calls() == []
 
 
 def test_the_install_dry_run_lists_both_helpers_and_both_ports(tmp_path, home):
     rig = Rig(tmp_path, home)
     try:
-        make_app(tmp_path / "dist" / "Unsloth.app", "new", cli="cli")
-        make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli="cli")
+        make_app(tmp_path / "dist" / "Unsloth.app", "new", cli = "cli")
+        make_app(tmp_path / "Apps" / "Unsloth.app", "old", cli = "cli")
         result = fork_fn(tmp_path, "DRY=1; install_app", rig.fork_env())
         assert result.returncode == 0, result.stdout + result.stderr
         assert "free ComfyUI" in result.stdout and "[dry-run]" in result.stdout
-        assert "--engine-helpers register omlx" in result.stdout and "--engine-helpers register comfyui" in result.stdout
+        assert (
+            "--engine-helpers register omlx" in result.stdout
+            and "--engine-helpers register comfyui" in result.stdout
+        )
         assert f"ports {rig.omlx_port} {rig.comfyui_port} must stop listening" in result.stdout
         assert rig.cli_calls() == []
     finally:
@@ -2960,7 +3521,11 @@ def test_an_install_brings_back_only_the_helpers_that_were_running(tmp_path, hom
         rig.enable_comfyui()
         result = install_app_rig(tmp_path, rig)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert rig.cli_calls() == ["engine-helpers unregister", "engine-helpers register omlx", "engine-helpers register comfyui"]
+        assert rig.cli_calls() == [
+            "engine-helpers unregister",
+            "engine-helpers register omlx",
+            "engine-helpers register comfyui",
+        ]
         assert rig.loaded(OMLX_LABEL) and rig.loaded(COMFYUI_LABEL)
         assert any(c.startswith("comfyui-free") for c in rig.calls())
     finally:
@@ -2986,7 +3551,11 @@ def test_a_failed_install_restarts_both_owed_helpers_by_name(tmp_path, home):
         # brings back every helper it owes, each by name
         result = install_app_rig(tmp_path, rig, {"FAKE_UNREGISTER_FAIL_AFTER": "omlx"})
         assert result.returncode != 0
-        assert rig.cli_calls() == ["engine-helpers unregister", "engine-helpers register omlx", "engine-helpers register comfyui"]
+        assert rig.cli_calls() == [
+            "engine-helpers unregister",
+            "engine-helpers register omlx",
+            "engine-helpers register comfyui",
+        ]
         assert rig.loaded(OMLX_LABEL) and rig.loaded(COMFYUI_LABEL)
     finally:
         rig.close()
@@ -2996,10 +3565,13 @@ def test_a_comfyui_only_update_bounces_only_the_comfyui_helper(rig):
     rig.add_comfyui()
     rig.enable_comfyui()
     (rig.home / "omlx-loaded").write_text("1")
-    result = rig.update(STAGE_COMFYUI_VERSION="new")
+    result = rig.update(STAGE_COMFYUI_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert (rig.home / "comfyui" / "VERSION").read_text() == "new"
-    assert rig.cli_calls() == ["engine-helpers unregister comfyui", "engine-helpers register comfyui"]
+    assert rig.cli_calls() == [
+        "engine-helpers unregister comfyui",
+        "engine-helpers register comfyui",
+    ]
     calls = rig.calls()
     assert "omlx-unload" not in calls and (rig.home / "omlx-loaded").exists()
     assert any(c.startswith("comfyui-free") for c in calls)
@@ -3011,7 +3583,7 @@ def test_a_comfyui_only_update_bounces_only_the_comfyui_helper(rig):
 def test_an_omlx_only_update_leaves_a_running_comfyui_alone(rig):
     rig.add_comfyui()
     rig.enable_comfyui()
-    result = rig.update(STAGE_VERSION="new")
+    result = rig.update(STAGE_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert rig.cli_calls() == ["engine-helpers unregister omlx", "engine-helpers register omlx"]
     assert not any(c.startswith("comfyui-free") for c in rig.calls())
@@ -3023,9 +3595,11 @@ def test_an_unhealthy_comfyui_helper_rolls_the_swap_back(rig):
     rig.add_comfyui()
     rig.enable_comfyui()
     # the smoke test passes, but /system_stats answers 500 while the venv says bad
-    result = rig.update(STAGE_COMFYUI_VERSION="bad", COMFYUI_CHECK="/usr/bin/true")
+    result = rig.update(STAGE_COMFYUI_VERSION = "bad", COMFYUI_CHECK = "/usr/bin/true")
     assert result.returncode != 0
-    assert "rolling back" in result.stdout and "rolled back" in result.stdout, result.stdout + result.stderr
+    assert "rolling back" in result.stdout and "rolled back" in result.stdout, (
+        result.stdout + result.stderr
+    )
     assert (rig.home / "comfyui" / "VERSION").read_text() == "old"
     assert (rig.home / "comfyui.failed" / "VERSION").read_text() == "bad"
     assert rig.loaded(COMFYUI_LABEL) and rig.loaded(OMLX_LABEL)
@@ -3037,17 +3611,20 @@ def test_a_hand_started_comfyui_still_blocks_its_swap_but_the_helper_does_not(ri
     rig.enable_comfyui()
     # the helper runs from the venv's path in its argv in real life; the fake does not, so only the
     # decision is checked here: with the helper loaded the process guard is skipped
-    result = rig.update(STAGE_COMFYUI_VERSION="new")
+    result = rig.update(STAGE_COMFYUI_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "outside the helper" not in result.stderr
 
 
 def test_the_update_dry_run_lists_both_helpers(rig):
     rig.add_comfyui()
-    result = rig.update("--dry-run", STAGE_VERSION="new", STAGE_COMFYUI_VERSION="new")
+    result = rig.update("--dry-run", STAGE_VERSION = "new", STAGE_COMFYUI_VERSION = "new")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "--engine-helpers unregister" in result.stdout
-    assert "--engine-helpers register omlx" in result.stdout and "--engine-helpers register comfyui" in result.stdout
+    assert (
+        "--engine-helpers register omlx" in result.stdout
+        and "--engine-helpers register comfyui" in result.stdout
+    )
     assert rig.cli_calls() == []
 
 
@@ -3056,7 +3633,9 @@ def test_the_comfyui_smoke_dir_is_removed_after_validation(home, exit_code):
     venv = home / "venv"
     fake_python(venv / "bin" / "python", f'[ "$1" = -c ] && exit 0\nexit {exit_code}\n')
     (venv / "src").mkdir()
-    result = build_fn(home, f'rc=0; validate_comfyui "{venv}" || rc=$?; echo "rc=$rc"; ls "$BUILD_ROOT"')
+    result = build_fn(
+        home, f'rc=0; validate_comfyui "{venv}" || rc=$?; echo "rc=$rc"; ls "$BUILD_ROOT"'
+    )
     assert f"rc={exit_code}" in result.stdout, result.stdout + result.stderr
     assert "comfyui-smoke" not in result.stdout
 
@@ -3070,10 +3649,10 @@ def test_a_stuck_comfyui_does_not_strand_omlx_in_an_update_rollback(rig):
     # step 4 stops both helpers (unregister call 1); in the rollback oMLX stops (2) and ComfyUI's
     # unregister (3) fails: it keeps running and keeps its port
     result = rig.update(
-        STAGE_VERSION="bad",
-        STAGE_COMFYUI_VERSION="new",
-        FAKE_UNREGISTER_FAIL="comfyui",
-        FAKE_UNREGISTER_FAIL_SINCE="3",
+        STAGE_VERSION = "bad",
+        STAGE_COMFYUI_VERSION = "new",
+        FAKE_UNREGISTER_FAIL = "comfyui",
+        FAKE_UNREGISTER_FAIL_SINCE = "3",
     )
     assert result.returncode != 0
     out = result.stdout + result.stderr
@@ -3095,11 +3674,11 @@ def test_a_stuck_omlx_does_not_strand_comfyui_in_an_update_rollback(rig):
     rig.add_comfyui()
     rig.enable_comfyui()
     result = rig.update(
-        STAGE_VERSION="new",
-        STAGE_COMFYUI_VERSION="bad",
-        COMFYUI_CHECK="/usr/bin/true",
-        FAKE_UNREGISTER_FAIL="omlx",
-        FAKE_UNREGISTER_FAIL_SINCE="2",
+        STAGE_VERSION = "new",
+        STAGE_COMFYUI_VERSION = "bad",
+        COMFYUI_CHECK = "/usr/bin/true",
+        FAKE_UNREGISTER_FAIL = "omlx",
+        FAKE_UNREGISTER_FAIL_SINCE = "2",
     )
     assert result.returncode != 0
     # ComfyUI (the unhealthy one): restored and running again
@@ -3108,10 +3687,15 @@ def test_a_stuck_omlx_does_not_strand_comfyui_in_an_update_rollback(rig):
     # oMLX could not be stopped: its venv stays, with the manual step in the warning
     assert (rig.home / "omlx" / "VERSION").read_text() == "new"
     assert rig.loaded(OMLX_LABEL)
-    assert "the omlx helper is still running" in result.stderr and "--rollback-venvs omlx" in result.stderr
+    assert (
+        "the omlx helper is still running" in result.stderr
+        and "--rollback-venvs omlx" in result.stderr
+    )
 
 
-def test_a_stuck_comfyui_does_not_strand_the_previous_app_or_omlx_in_an_install_rollback(tmp_path, home):
+def test_a_stuck_comfyui_does_not_strand_the_previous_app_or_omlx_in_an_install_rollback(
+    tmp_path, home
+):
     rig = Rig(tmp_path, home)
     try:
         rig.enable_comfyui()
@@ -3134,7 +3718,9 @@ def test_a_stuck_comfyui_does_not_strand_the_previous_app_or_omlx_in_an_install_
         rig.close()
 
 
-def test_an_install_ignores_a_process_on_the_comfyui_port_when_the_helper_was_not_running(tmp_path, home):
+def test_an_install_ignores_a_process_on_the_comfyui_port_when_the_helper_was_not_running(
+    tmp_path, home
+):
     rig = Rig(tmp_path, home)
     held = socket.socket()
     try:
@@ -3158,7 +3744,13 @@ def test_an_install_without_any_running_helper_gates_no_engine_port(tmp_path, ho
     held = socket.socket()
     try:
         rig.set_desktop("with_app")
-        assert run([str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "unregister"], rig.env).returncode == 0
+        assert (
+            run(
+                [str(rig.app / "Contents/MacOS/unsloth-studio"), "--engine-helpers", "unregister"],
+                rig.env,
+            ).returncode
+            == 0
+        )
         held.bind(("127.0.0.1", rig.comfyui_port))
         held.listen()
         result = install_app_rig(tmp_path, rig, {"PORT_GATE_TIMEOUT": "3"})
@@ -3176,12 +3768,18 @@ def test_an_install_stops_and_gates_the_comfyui_helper_when_it_was_running(tmp_p
         result = install_app_rig(tmp_path, rig)
         assert result.returncode == 0, result.stdout + result.stderr
         assert f"ports {rig.omlx_port} {rig.comfyui_port} must stop listening" in result.stdout
-        assert rig.cli_calls() == ["engine-helpers unregister", "engine-helpers register omlx", "engine-helpers register comfyui"]
+        assert rig.cli_calls() == [
+            "engine-helpers unregister",
+            "engine-helpers register omlx",
+            "engine-helpers register comfyui",
+        ]
     finally:
         rig.close()
 
 
-def test_a_comfyui_that_keeps_its_port_after_the_stop_fails_the_install_and_rolls_back(tmp_path, home):
+def test_a_comfyui_that_keeps_its_port_after_the_stop_fails_the_install_and_rolls_back(
+    tmp_path, home
+):
     rig = Rig(tmp_path, home)
     try:
         rig.enable_comfyui()

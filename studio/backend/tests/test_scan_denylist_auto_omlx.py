@@ -102,7 +102,9 @@ def test_default_models_folder_under_the_base_path_is_the_fallback(env):
     assert scan_denylist.is_denied(served / "Swift")
 
 
-@pytest.mark.parametrize("settings_text", [None, "", "{not json", "[]", '{"model": 7}', '{"model": {"model_dirs": 5}}'])
+@pytest.mark.parametrize(
+    "settings_text", [None, "", "{not json", "[]", '{"model": 7}', '{"model": {"model_dirs": 5}}']
+)
 def test_missing_or_invalid_settings_never_raise(env, settings_text):
     other = _models(env.tmp / "other", "Model")
     if settings_text is not None:
@@ -227,6 +229,11 @@ def test_filter_denied_drops_the_engines_rows_and_keeps_the_rest(env):
         def __init__(self, path):
             self.path = path
 
-    rows = [Row(str(served / "Swift")), Row(str(served / "Draft")), Row(str(hf / "models--acme--tiny")), Row(None)]
+    rows = [
+        Row(str(served / "Swift")),
+        Row(str(served / "Draft")),
+        Row(str(hf / "models--acme--tiny")),
+        Row(None),
+    ]
     kept = scan_denylist.filter_denied(rows)
     assert [r.path for r in kept] == [str(hf / "models--acme--tiny"), None]

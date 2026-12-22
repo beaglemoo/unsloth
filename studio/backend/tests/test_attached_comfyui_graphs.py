@@ -40,23 +40,75 @@ def shipped() -> g.Template:
 
 # StoryPress's qwen-image-2.1-api.json convention: placeholders in the prompt and seed inputs.
 PLACEHOLDER_GRAPH = {
-    "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "m.safetensors", "weight_dtype": "default"}},
-    "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "te.safetensors", "type": "qwen_image", "device": "cpu"}},
+    "1": {
+        "class_type": "UNETLoader",
+        "inputs": {"unet_name": "m.safetensors", "weight_dtype": "default"},
+    },
+    "2": {
+        "class_type": "CLIPLoader",
+        "inputs": {"clip_name": "te.safetensors", "type": "qwen_image", "device": "cpu"},
+    },
     "3": {"class_type": "VAELoader", "inputs": {"vae_name": "vae.safetensors"}},
-    "4": {"class_type": "TextEncodeQwenImage21", "inputs": {"clip": ["2", 0], "vae": ["3", 0], "prompt": "{{prompt}}", "negative_prompt": "", "resolution": 1024}},
-    "5": {"class_type": "EmptyLatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
-    "6": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["4", 0], "negative": ["4", 1], "latent_image": ["5", 0], "seed": "{{seed}}", "steps": 25, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 1}},
+    "4": {
+        "class_type": "TextEncodeQwenImage21",
+        "inputs": {
+            "clip": ["2", 0],
+            "vae": ["3", 0],
+            "prompt": "{{prompt}}",
+            "negative_prompt": "",
+            "resolution": 1024,
+        },
+    },
+    "5": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {"width": 1024, "height": 1024, "batch_size": 1},
+    },
+    "6": {
+        "class_type": "KSampler",
+        "inputs": {
+            "model": ["1", 0],
+            "positive": ["4", 0],
+            "negative": ["4", 1],
+            "latent_image": ["5", 0],
+            "seed": "{{seed}}",
+            "steps": 25,
+            "cfg": 1,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1,
+        },
+    },
     "7": {"class_type": "VAEDecode", "inputs": {"samples": ["6", 0], "vae": ["3", 0]}},
-    "8": {"class_type": "SaveImage", "inputs": {"images": ["7", 0], "filename_prefix": "StoryPress"}},
+    "8": {
+        "class_type": "SaveImage",
+        "inputs": {"images": ["7", 0], "filename_prefix": "StoryPress"},
+    },
 }
 
 # A plain SD graph with no placeholders: every slot comes from the heuristics.
 SD_GRAPH = {
     "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd.safetensors"}},
-    "5": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 768, "batch_size": 1}},
+    "5": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {"width": 512, "height": 768, "batch_size": 1},
+    },
     "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "a cat", "clip": ["4", 1]}},
     "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "blurry", "clip": ["4", 1]}},
-    "3": {"class_type": "KSampler", "inputs": {"seed": 5, "steps": 20, "cfg": 7, "sampler_name": "euler", "scheduler": "normal", "denoise": 1, "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}},
+    "3": {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": 5,
+            "steps": 20,
+            "cfg": 7,
+            "sampler_name": "euler",
+            "scheduler": "normal",
+            "denoise": 1,
+            "model": ["4", 0],
+            "positive": ["6", 0],
+            "negative": ["7", 0],
+            "latent_image": ["5", 0],
+        },
+    },
     "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
     "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "ComfyUI"}},
 }
@@ -65,15 +117,32 @@ SD_GRAPH = {
 # A VAEEncode img2img graph with no placeholders; the sampler runs at denoise 0.55.
 IMG2IMG_GRAPH = {
     **SD_GRAPH,
-    "10": {"class_type": "LoadImage", "inputs": {"image": "photo.png"}, "_meta": {"title": "Photo"}},
+    "10": {
+        "class_type": "LoadImage",
+        "inputs": {"image": "photo.png"},
+        "_meta": {"title": "Photo"},
+    },
     "13": {"class_type": "VAEEncode", "inputs": {"pixels": ["10", 0], "vae": ["4", 2]}},
-    "3": {**SD_GRAPH["3"], "inputs": {**SD_GRAPH["3"]["inputs"], "denoise": 0.55, "latent_image": ["13", 0]}},
+    "3": {
+        **SD_GRAPH["3"],
+        "inputs": {**SD_GRAPH["3"]["inputs"], "denoise": 0.55, "latent_image": ["13", 0]},
+    },
 }
 del IMG2IMG_GRAPH["5"]
 
 _REAL_GRAPH_NODES = {
-    "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "qwen_image_2.1_bf16.safetensors", "weight_dtype": "default"}},
-    "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3vl_8b_bf16.safetensors", "type": "qwen_image", "device": "cpu"}},
+    "1": {
+        "class_type": "UNETLoader",
+        "inputs": {"unet_name": "qwen_image_2.1_bf16.safetensors", "weight_dtype": "default"},
+    },
+    "2": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+            "clip_name": "qwen3vl_8b_bf16.safetensors",
+            "type": "qwen_image",
+            "device": "cpu",
+        },
+    },
     "3": {"class_type": "VAELoader", "inputs": {"vae_name": "qwen_image_2.1_vae_bf16.safetensors"}},
     "4": {"class_type": "LoadImage", "inputs": {"image": "{{reference_image}}"}},
     "7": {"class_type": "VAEDecode", "inputs": {"samples": ["6", 0], "vae": ["3", 0]}},
@@ -83,11 +152,28 @@ _REAL_GRAPH_NODES = {
 def _edit_graph(*, encoder_inputs: dict, sampler_inputs: dict, prefix: str) -> str:
     graph = {
         **copy.deepcopy(_REAL_GRAPH_NODES),
-        "5": {"class_type": "TextEncodeQwenImage21", "inputs": {
-            "clip": ["2", 0], "vae": ["3", 0], "images.image_1": ["4", 0], **encoder_inputs}},
-        "6": {"class_type": "KSampler", "inputs": {
-            "model": ["1", 0], "positive": ["5", 0], "negative": ["5", 1], "latent_image": ["5", 2],
-            "sampler_name": "euler", "scheduler": "simple", "denoise": 1, **sampler_inputs}},
+        "5": {
+            "class_type": "TextEncodeQwenImage21",
+            "inputs": {
+                "clip": ["2", 0],
+                "vae": ["3", 0],
+                "images.image_1": ["4", 0],
+                **encoder_inputs,
+            },
+        },
+        "6": {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": ["1", 0],
+                "positive": ["5", 0],
+                "negative": ["5", 1],
+                "latent_image": ["5", 2],
+                "sampler_name": "euler",
+                "scheduler": "simple",
+                "denoise": 1,
+                **sampler_inputs,
+            },
+        },
         "8": {"class_type": "SaveImage", "inputs": {"images": ["7", 0], "filename_prefix": prefix}},
     }
     return json.dumps(graph)
@@ -100,7 +186,11 @@ STORYPRESS_REFERENCE = _edit_graph(
     prefix = "StoryPress-Reference",
 )
 PICTUREPRESS_EDIT = _edit_graph(
-    encoder_inputs = {"prompt": "{{prompt}}", "negative_prompt": "{{negative_prompt}}", "resolution": "{{edit_resolution}}"},
+    encoder_inputs = {
+        "prompt": "{{prompt}}",
+        "negative_prompt": "{{negative_prompt}}",
+        "resolution": "{{edit_resolution}}",
+    },
     sampler_inputs = {"seed": "{{seed}}", "steps": "{{steps}}", "cfg": "{{cfg}}"},
     prefix = "PicturePress/edit",
 )
@@ -116,7 +206,10 @@ def test_shipped_template_loads_and_slots_point_at_real_inputs():
     for targets in template.slots.values():
         for target in targets:
             assert target["input"] in template.graph[target["node"]]["inputs"]
-    assert template.lora == {"model_source": ["1", 0], "consumers": [{"node": "6", "input": "model"}]}
+    assert template.lora == {
+        "model_source": ["1", 0],
+        "consumers": [{"node": "6", "input": "model"}],
+    }
     assert template.defaults["steps"] == 25 and template.defaults["cfg"] == 1.0
     assert template.graph["1"]["inputs"]["unet_name"] == "qwen_image_2.1_bf16.safetensors"
     assert template.graph["2"]["inputs"]["clip_name"] == "qwen3vl_8b_bf16.safetensors"
@@ -147,7 +240,9 @@ def test_uncensored_template_is_listed_after_the_standard_one_and_is_valid():
     assert set(template.slots) == T2I_SLOT_NAMES
     assert template.summary()["supports_lora"] is True
     assert template.required_models["loras"] == [UNCENSORED_LORA]
-    assert {k: v for k, v in template.required_models.items() if k != "loras"} == shipped().required_models
+    assert {
+        k: v for k, v in template.required_models.items() if k != "loras"
+    } == shipped().required_models
 
 
 def test_uncensored_template_applies_the_lora_between_loader_and_sampler():
@@ -161,12 +256,16 @@ def test_uncensored_template_applies_the_lora_between_loader_and_sampler():
     # Everything else is the standard graph.
     plain, _ = g.build_graph(shipped(), {"prompt": "x", "seed": 1})
     assert {k: v for k, v in graph.items() if k not in ("9",)} == {
-        **plain, "6": {**plain["6"], "inputs": {**plain["6"]["inputs"], "model": ["9", 0]}}
+        **plain,
+        "6": {**plain["6"], "inputs": {**plain["6"]["inputs"], "model": ["9", 0]}},
     }
 
 
 def test_user_loras_chain_after_the_uncensored_lora():
-    loras = [{"name": "u0.safetensors", "strength": 0.5}, {"name": "u1.safetensors", "strength": 0.7}]
+    loras = [
+        {"name": "u0.safetensors", "strength": 0.5},
+        {"name": "u1.safetensors", "strength": 0.7},
+    ]
     graph, resolved = g.build_graph(uncensored(), {"prompt": "x", "seed": 1, "loras": loras})
     assert graph["unsloth_lora_0"]["inputs"]["model"] == ["9", 0]
     assert graph["unsloth_lora_1"]["inputs"]["model"] == ["unsloth_lora_0", 0]
@@ -187,7 +286,9 @@ def test_turbo_template_is_listed_after_the_default_and_is_valid():
     shipped_ids = [t.id for t in g.load_templates() if t.source == "shipped"]
     assert shipped_ids[:2] == ["qwen-image-2.1-t2i", TURBO_ID]
     template = turbo()
-    assert template.name == "Qwen-Image 2.1 Turbo (text to image, 8 steps)" and template.kind == "t2i"
+    assert (
+        template.name == "Qwen-Image 2.1 Turbo (text to image, 8 steps)" and template.kind == "t2i"
+    )
     g.validate_api_graph(template.graph)
     assert set(template.slots) == {"prompt", "seed", "width", "height", "batch_size"}
     assert template.summary()["supports_lora"] is True
@@ -216,21 +317,47 @@ def test_turbo_graph_uses_the_fixed_sigma_schedule_through_sampler_custom():
 
 def test_turbo_maps_prompt_seed_and_size_and_injects_no_steps_or_sampler():
     template = turbo()
-    graph, resolved = g.build_graph(template, {"prompt": "a fox", "seed": 11, "width": 768, "height": 512, "batch_size": 2})
-    assert graph["4"]["inputs"]["prompt"] == "a fox" and graph["4"]["inputs"]["negative_prompt"] == ""
+    graph, resolved = g.build_graph(
+        template, {"prompt": "a fox", "seed": 11, "width": 768, "height": 512, "batch_size": 2}
+    )
+    assert (
+        graph["4"]["inputs"]["prompt"] == "a fox" and graph["4"]["inputs"]["negative_prompt"] == ""
+    )
     assert graph["10"]["inputs"]["noise_seed"] == 11 and graph["10"]["inputs"]["cfg"] == 1.0
-    assert (graph["5"]["inputs"]["width"], graph["5"]["inputs"]["height"], graph["5"]["inputs"]["batch_size"]) == (768, 512, 2)
+    assert (
+        graph["5"]["inputs"]["width"],
+        graph["5"]["inputs"]["height"],
+        graph["5"]["inputs"]["batch_size"],
+    ) == (768, 512, 2)
     assert graph["8"]["class_type"] == "PreviewImage"
     assert graph["9"] == template.graph["9"] and graph["6"] == template.graph["6"]
     assert "steps" not in graph["10"]["inputs"] and "scheduler" not in graph["10"]["inputs"]
-    assert (resolved["steps"], resolved["cfg"], resolved["sampler"], resolved["scheduler"]) == (8, 1.0, "euler", "manual")
+    assert (resolved["steps"], resolved["cfg"], resolved["sampler"], resolved["scheduler"]) == (
+        8,
+        1.0,
+        "euler",
+        "manual",
+    )
 
 
 def test_turbo_ignores_requested_steps_cfg_sampler_scheduler_and_negative_prompt():
     template = turbo()
-    asked = {"prompt": "x", "seed": 1, "steps": 50, "cfg": 7, "sampler": "dpmpp_2m", "scheduler": "karras", "negative_prompt": "blur"}
+    asked = {
+        "prompt": "x",
+        "seed": 1,
+        "steps": 50,
+        "cfg": 7,
+        "sampler": "dpmpp_2m",
+        "scheduler": "karras",
+        "negative_prompt": "blur",
+    }
     graph, resolved = g.build_graph(template, asked)
-    assert (resolved["steps"], resolved["cfg"], resolved["sampler"], resolved["scheduler"]) == (8, 1.0, "euler", "manual")
+    assert (resolved["steps"], resolved["cfg"], resolved["sampler"], resolved["scheduler"]) == (
+        8,
+        1.0,
+        "euler",
+        "manual",
+    )
     assert resolved["negative_prompt"] == "" and graph["4"]["inputs"]["negative_prompt"] == ""
     assert graph["10"]["inputs"]["cfg"] == 1.0 and graph["6"]["inputs"]["sampler_name"] == "euler"
     plain, _ = g.build_graph(template, {"prompt": "x", "seed": 1})
@@ -238,7 +365,10 @@ def test_turbo_ignores_requested_steps_cfg_sampler_scheduler_and_negative_prompt
 
 
 def test_turbo_loras_chain_into_sampler_custom():
-    loras = [{"name": "u0.safetensors", "strength": 0.5}, {"name": "u1.safetensors", "strength": 0.7}]
+    loras = [
+        {"name": "u0.safetensors", "strength": 0.5},
+        {"name": "u1.safetensors", "strength": 0.7},
+    ]
     graph, resolved = g.build_graph(turbo(), {"prompt": "x", "seed": 1, "loras": loras})
     assert graph["unsloth_lora_0"]["inputs"]["model"] == ["1", 0]
     assert graph["unsloth_lora_1"]["inputs"]["model"] == ["unsloth_lora_0", 0]
@@ -246,7 +376,11 @@ def test_turbo_loras_chain_into_sampler_custom():
     assert resolved["loras"] == ["u0.safetensors:0.5", "u1.safetensors:0.7"]
 
 
-GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "comfyui_t2i_build_golden.json").read_text(encoding = "utf-8"))
+GOLDEN = json.loads(
+    (Path(__file__).parent / "fixtures" / "comfyui_t2i_build_golden.json").read_text(
+        encoding = "utf-8"
+    )
+)
 
 
 @pytest.mark.parametrize("template_id", ["qwen-image-2.1-t2i", "qwen-image-2.1-t2i-uncensored"])
@@ -283,10 +417,21 @@ def test_shipped_image_templates_are_valid_and_ordered():
             assert node["class_type"] == "LoadImage" and node["inputs"]["image"] == ""
         assert template.limits["batch_size"] == [1, 1] and "batch_size" not in template.slots
         assert template.required_models == shipped().required_models
-        assert template.summary()["image_slots"] == [{"name": "image", "label": "Input image", "required": True}]
+        assert template.summary()["image_slots"] == [
+            {"name": "image", "label": "Input image", "required": True}
+        ]
         assert template.summary()["supports_lora"] is True
     assert set(img2img.slots) == T2I_SLOT_NAMES - {"batch_size"} | {"denoise"}
-    assert set(edit.slots) == {"prompt", "negative_prompt", "seed", "steps", "cfg", "sampler", "scheduler", "reference_resolution"}
+    assert set(edit.slots) == {
+        "prompt",
+        "negative_prompt",
+        "seed",
+        "steps",
+        "cfg",
+        "sampler",
+        "scheduler",
+        "reference_resolution",
+    }
     assert img2img.defaults["denoise"] == 0.8 and edit.defaults["reference_resolution"] == 1024
     assert shipped().summary()["image_slots"] == [] and shipped().image_slots == {}
 
@@ -295,13 +440,27 @@ def test_img2img_build_fills_the_image_denoise_and_size():
     template = template_by_id("qwen-image-2.1-img2img")
     before = copy.deepcopy(template.graph)
     graph, resolved = g.build_graph(
-        template, {"prompt": "x", "seed": 1, "width": 1248, "height": 832, "images": {"image": "unsloth-inputs/a-image.png [temp]"}}
+        template,
+        {
+            "prompt": "x",
+            "seed": 1,
+            "width": 1248,
+            "height": 832,
+            "images": {"image": "unsloth-inputs/a-image.png [temp]"},
+        },
     )
     assert template.graph == before
     assert graph["5"]["inputs"]["image"] == "unsloth-inputs/a-image.png [temp]"
     assert (graph["6"]["inputs"]["width"], graph["6"]["inputs"]["height"]) == (1248, 832)
-    assert graph["8"]["inputs"]["denoise"] == 0.8 and resolved["denoise"] == 0.8 and resolved["kind"] == "img2img"
-    assert graph["8"]["inputs"]["latent_image"] == ["7", 0] and graph["10"]["class_type"] == "PreviewImage"
+    assert (
+        graph["8"]["inputs"]["denoise"] == 0.8
+        and resolved["denoise"] == 0.8
+        and resolved["kind"] == "img2img"
+    )
+    assert (
+        graph["8"]["inputs"]["latent_image"] == ["7", 0]
+        and graph["10"]["class_type"] == "PreviewImage"
+    )
     assert "reference_resolution" not in resolved
 
 
@@ -314,14 +473,19 @@ def test_img2img_denoise_is_clamped_and_rounded(asked, expected):
     assert resolved["denoise"] == expected and graph["8"]["inputs"]["denoise"] == expected
 
 
-@pytest.mark.parametrize("asked,expected", [(1000, 992), (99999, 1536), (2048, 1536), (10, 256), (768, 768), (None, 1024)])
+@pytest.mark.parametrize(
+    "asked,expected",
+    [(1000, 992), (99999, 1536), (2048, 1536), (10, 256), (768, 768), (None, 1024)],
+)
 def test_edit_reference_resolution_snaps_and_clamps(asked, expected):
     params = {"prompt": "x", "seed": 1, "images": {"image": "a.png"}}
     if asked is not None:
         params["reference_resolution"] = asked
     graph, resolved = g.build_graph(template_by_id("qwen-image-2.1-edit"), params)
     assert resolved["reference_resolution"] == expected
-    assert graph["5"]["inputs"]["resolution"] == expected and graph["4"]["inputs"]["image"] == "a.png"
+    assert (
+        graph["5"]["inputs"]["resolution"] == expected and graph["4"]["inputs"]["image"] == "a.png"
+    )
     assert graph["6"]["inputs"]["denoise"] == 1 and "denoise" not in resolved
 
 
@@ -329,25 +493,37 @@ def test_the_shipped_edit_template_caps_the_reference_resolution_at_1536():
     edit = template_by_id("qwen-image-2.1-edit")
     assert edit.limits["reference_resolution"] == [256, 1536]
     assert edit.summary()["limits"]["reference_resolution"] == [256, 1536]
-    assert g.DEFAULT_LIMITS["reference_resolution"] == [256, 2048]  # other templates keep the generic cap
+    assert g.DEFAULT_LIMITS["reference_resolution"] == [
+        256,
+        2048,
+    ]  # other templates keep the generic cap
 
 
 def test_reference_resolution_zero_only_when_it_is_the_template_default():
     with pytest.raises(g.ComfyParamError, match = "keep the input size"):
         g.build_graph(
-            template_by_id("qwen-image-2.1-edit"), {"prompt": "x", "reference_resolution": 0, "images": {"image": "a.png"}}
+            template_by_id("qwen-image-2.1-edit"),
+            {"prompt": "x", "reference_resolution": 0, "images": {"image": "a.png"}},
         )
     storypress = g.save_user_template("storypress", json.loads(STORYPRESS_REFERENCE))
-    graph, resolved = g.build_graph(storypress, {"prompt": "x", "seed": 1, "images": {"image": "a.png"}})
+    graph, resolved = g.build_graph(
+        storypress, {"prompt": "x", "seed": 1, "images": {"image": "a.png"}}
+    )
     assert resolved["reference_resolution"] == 0 and graph["5"]["inputs"]["resolution"] == 0
-    graph, resolved = g.build_graph(storypress, {"prompt": "x", "images": {"image": "a.png"}, "reference_resolution": 1000})
+    graph, resolved = g.build_graph(
+        storypress, {"prompt": "x", "images": {"image": "a.png"}, "reference_resolution": 1000}
+    )
     assert resolved["reference_resolution"] == 992
 
 
 def test_image_params_are_checked_against_the_template():
     img2img, edit = template_by_id("qwen-image-2.1-img2img"), template_by_id("qwen-image-2.1-edit")
     before = copy.deepcopy(img2img.graph)
-    for params in ({"prompt": "x"}, {"prompt": "x", "images": {}}, {"prompt": "x", "images": {"image": ""}}):
+    for params in (
+        {"prompt": "x"},
+        {"prompt": "x", "images": {}},
+        {"prompt": "x", "images": {"image": ""}},
+    ):
         with pytest.raises(g.ComfyParamError, match = "needs an input image \\(Input image\\)"):
             g.build_graph(img2img, params)
     with pytest.raises(g.ComfyParamError, match = "no input image 'image_2'"):
@@ -367,11 +543,24 @@ def test_build_graph_fills_every_slot_and_leaves_the_template_untouched():
     before = copy.deepcopy(template.graph)
     graph, resolved = g.build_graph(
         template,
-        {"prompt": "a fox", "negative_prompt": "blur", "width": 768, "height": 512, "seed": 42,
-         "steps": 30, "cfg": 2.5, "sampler": "dpmpp_2m", "scheduler": "karras", "batch_size": 2},
+        {
+            "prompt": "a fox",
+            "negative_prompt": "blur",
+            "width": 768,
+            "height": 512,
+            "seed": 42,
+            "steps": 30,
+            "cfg": 2.5,
+            "sampler": "dpmpp_2m",
+            "scheduler": "karras",
+            "batch_size": 2,
+        },
     )
     assert template.graph == before
-    assert graph["4"]["inputs"]["prompt"] == "a fox" and graph["4"]["inputs"]["negative_prompt"] == "blur"
+    assert (
+        graph["4"]["inputs"]["prompt"] == "a fox"
+        and graph["4"]["inputs"]["negative_prompt"] == "blur"
+    )
     assert graph["5"]["inputs"] == {"width": 768, "height": 512, "batch_size": 2}
     sampler = graph["6"]["inputs"]
     assert (sampler["seed"], sampler["steps"], sampler["cfg"]) == (42, 30, 2.5)
@@ -388,7 +577,16 @@ def test_build_graph_uses_template_defaults():
 
 def test_build_graph_clamps_and_snaps():
     _, resolved = g.build_graph(
-        shipped(), {"prompt": "x", "seed": 1, "steps": 500, "cfg": 99, "width": 1000, "height": 100, "batch_size": 9}
+        shipped(),
+        {
+            "prompt": "x",
+            "seed": 1,
+            "steps": 500,
+            "cfg": 99,
+            "width": 1000,
+            "height": 100,
+            "batch_size": 9,
+        },
     )
     assert resolved["steps"] == 100 and resolved["cfg"] == 20.0 and resolved["batch_size"] == 4
     assert resolved["width"] == 992  # 1000 snapped down to a multiple of 16
@@ -403,9 +601,16 @@ def test_seed_none_or_negative_is_random_and_in_range(seed):
 
 @pytest.mark.parametrize(
     "params",
-    [{"prompt": ""}, {"prompt": "   "}, {"prompt": 3}, {"prompt": "x", "seed": 2**60},
-     {"prompt": "x", "seed": True}, {"prompt": "x", "seed": "7"}, {"prompt": "x", "steps": "many"},
-     {"prompt": "x", "sampler": ""}],
+    [
+        {"prompt": ""},
+        {"prompt": "   "},
+        {"prompt": 3},
+        {"prompt": "x", "seed": 2**60},
+        {"prompt": "x", "seed": True},
+        {"prompt": "x", "seed": "7"},
+        {"prompt": "x", "steps": "many"},
+        {"prompt": "x", "sampler": ""},
+    ],
 )
 def test_build_graph_rejects_bad_params(params):
     with pytest.raises(g.ComfyParamError):
@@ -423,7 +628,9 @@ def test_loras_chain_and_rewire_the_consumers(count):
         assert graph["6"]["inputs"]["model"] == ["1", 0]
         return
     assert graph["unsloth_lora_0"]["inputs"] == {
-        "model": ["1", 0], "lora_name": "l0.safetensors", "strength_model": 0.5,
+        "model": ["1", 0],
+        "lora_name": "l0.safetensors",
+        "strength_model": 0.5,
     }
     assert graph["unsloth_lora_0"]["class_type"] == "LoraLoaderModelOnly"
     if count == 2:
@@ -432,7 +639,9 @@ def test_loras_chain_and_rewire_the_consumers(count):
 
 
 def test_zero_strength_lora_is_skipped_and_unsupported_template_refuses():
-    graph, resolved = g.build_graph(shipped(), {"prompt": "x", "seed": 1, "loras": [{"name": "a", "strength": 0}]})
+    graph, resolved = g.build_graph(
+        shipped(), {"prompt": "x", "seed": 1, "loras": [{"name": "a", "strength": 0}]}
+    )
     assert "unsloth_lora_0" not in graph and resolved["loras"] == []
     template = g.Template(**{**shipped().__dict__, "lora": None})
     with pytest.raises(g.ComfyParamError, match = "LoRA"):
@@ -477,10 +686,15 @@ def test_detect_slots_on_the_storypress_placeholder_graph():
     assert slots["width"] == [{"node": "5", "input": "width"}]
     assert slots["steps"] == [{"node": "6", "input": "steps"}]
     assert graph["4"]["inputs"]["prompt"] == "" and graph["6"]["inputs"]["seed"] == 0
-    assert found["lora"] == {"model_source": ["1", 0], "consumers": [{"node": "6", "input": "model"}]}
+    assert found["lora"] == {
+        "model_source": ["1", 0],
+        "consumers": [{"node": "6", "input": "model"}],
+    }
     assert found["defaults"]["steps"] == 25 and found["defaults"]["sampler"] == "euler"
     assert found["required_models"] == {
-        "diffusion_models": ["m.safetensors"], "text_encoders": ["te.safetensors"], "vae": ["vae.safetensors"],
+        "diffusion_models": ["m.safetensors"],
+        "text_encoders": ["te.safetensors"],
+        "vae": ["vae.safetensors"],
     }
 
 
@@ -491,7 +705,10 @@ def test_detect_slots_heuristics_without_placeholders():
     assert slots["negative_prompt"] == [{"node": "7", "input": "text"}]
     assert slots["seed"] == [{"node": "3", "input": "seed"}]
     assert slots["width"] == [{"node": "5", "input": "width"}] and slots["height"][0]["node"] == "5"
-    assert slots["cfg"] == [{"node": "3", "input": "cfg"}] and slots["scheduler"][0]["input"] == "scheduler"
+    assert (
+        slots["cfg"] == [{"node": "3", "input": "cfg"}]
+        and slots["scheduler"][0]["input"] == "scheduler"
+    )
     assert found["defaults"]["cfg"] == 7 and found["defaults"]["width"] == 512
     assert found["required_models"] == {"checkpoints": ["sd.safetensors"]}
     assert found["lora"]["model_source"] == ["4", 0]
@@ -499,7 +716,10 @@ def test_detect_slots_heuristics_without_placeholders():
 
 def test_detect_follows_conditioning_wrappers():
     graph = copy.deepcopy(SD_GRAPH)
-    graph["10"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["6", 0], "guidance": 3.5}}
+    graph["10"] = {
+        "class_type": "FluxGuidance",
+        "inputs": {"conditioning": ["6", 0], "guidance": 3.5},
+    }
     graph["3"]["inputs"]["positive"] = ["10", 0]
     assert g.detect_slots(graph)["slots"]["prompt"] == [{"node": "6", "input": "text"}]
 
@@ -520,7 +740,9 @@ def test_detect_accepts_the_storypress_reference_graph_as_an_edit():
     graph = json.loads(STORYPRESS_REFERENCE)
     found = g.detect_slots(graph)
     assert found["kind"] == "edit"
-    assert found["image_slots"] == {"image": {"label": "Input image 1", "targets": [{"node": "4", "input": "image"}]}}
+    assert found["image_slots"] == {
+        "image": {"label": "Input image 1", "targets": [{"node": "4", "input": "image"}]}
+    }
     assert graph["4"]["inputs"]["image"] == ""
     assert found["slots"]["reference_resolution"] == [{"node": "5", "input": "resolution"}]
     assert found["defaults"]["reference_resolution"] == 0
@@ -533,14 +755,18 @@ def test_detect_accepts_the_picturepress_edit_graph_through_the_alias():
     assert found["kind"] == "edit" and list(found["image_slots"]) == ["image"]
     assert found["slots"]["reference_resolution"] == [{"node": "5", "input": "resolution"}]
     assert found["defaults"]["reference_resolution"] == 1024
-    assert found["defaults"]["steps"] == 25 and found["slots"]["cfg"] == [{"node": "6", "input": "cfg"}]
+    assert found["defaults"]["steps"] == 25 and found["slots"]["cfg"] == [
+        {"node": "6", "input": "cfg"}
+    ]
     assert graph["5"]["inputs"]["resolution"] == 1024 and graph["4"]["inputs"]["image"] == ""
 
 
 def test_detect_infers_img2img_from_a_vae_encode_graph():
     found = g.detect_slots(copy.deepcopy(IMG2IMG_GRAPH))
     assert found["kind"] == "img2img"
-    assert found["image_slots"] == {"image": {"label": "Photo", "targets": [{"node": "10", "input": "image"}]}}
+    assert found["image_slots"] == {
+        "image": {"label": "Photo", "targets": [{"node": "10", "input": "image"}]}
+    }
     assert found["slots"]["denoise"] == [{"node": "3", "input": "denoise"}]
     assert found["defaults"]["denoise"] == 0.55
     assert "reference_resolution" not in found["slots"]
@@ -571,7 +797,10 @@ def test_detect_rejects_five_input_images_and_masks():
 
 def test_detect_rejects_a_linked_load_image_mask_output():
     graph = copy.deepcopy(IMG2IMG_GRAPH)
-    graph["30"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["13", 0], "mask": ["10", 1]}}
+    graph["30"] = {
+        "class_type": "SetLatentNoiseMask",
+        "inputs": {"samples": ["13", 0], "mask": ["10", 1]},
+    }
     with pytest.raises(g.ComfyTemplateError, match = "Mask inputs"):
         g.detect_slots(graph)
 
@@ -584,7 +813,10 @@ def test_detect_accepts_a_graph_using_only_the_image_output():
 
 def test_a_saved_user_template_linking_the_mask_output_is_skipped(_user_dir):
     graph = copy.deepcopy(IMG2IMG_GRAPH)
-    graph["30"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["13", 0], "mask": ["10", 1]}}
+    graph["30"] = {
+        "class_type": "SetLatentNoiseMask",
+        "inputs": {"samples": ["13", 0], "mask": ["10", 1]},
+    }
     raw = {"schema": g.SCHEMA, "id": "x", "name": "Masked", "graph": graph}
     with pytest.raises(g.ComfyTemplateError, match = "Mask inputs"):
         g._template_from_dict(raw, source = "user")
@@ -599,7 +831,10 @@ def test_an_image_placeholder_on_another_node_is_unknown():
 
 def test_detect_prefers_the_base_pass_of_two_samplers():
     graph = copy.deepcopy(SD_GRAPH)
-    graph["20"] = {"class_type": "KSampler", "inputs": {**graph["3"]["inputs"], "seed": 99, "denoise": 0.5, "latent_image": ["3", 0]}}
+    graph["20"] = {
+        "class_type": "KSampler",
+        "inputs": {**graph["3"]["inputs"], "seed": 99, "denoise": 0.5, "latent_image": ["3", 0]},
+    }
     assert g.detect_slots(graph)["slots"]["seed"] == [{"node": "3", "input": "seed"}]
 
 
@@ -627,15 +862,28 @@ def test_user_templates_keep_kind_and_image_slots(_user_dir):
     assert saved.kind == "img2img" and list(saved.image_slots) == ["image"]
     assert saved.limits["batch_size"] == [1, 1]
     stored = json.loads((_user_dir / "photo-to-painting.json").read_text())
-    assert stored["schema"] == 1 and stored["kind"] == "img2img" and stored["image_slots"] == saved.image_slots
+    assert (
+        stored["schema"] == 1
+        and stored["kind"] == "img2img"
+        and stored["image_slots"] == saved.image_slots
+    )
     loaded = g.get_template("user:photo-to-painting")
-    assert loaded is not None and loaded.kind == "img2img" and loaded.image_slots == saved.image_slots
+    assert (
+        loaded is not None and loaded.kind == "img2img" and loaded.image_slots == saved.image_slots
+    )
     assert loaded.slots["denoise"] == [{"node": "3", "input": "denoise"}]
-    graph, resolved = g.build_graph(loaded, {"prompt": "x", "seed": 1, "denoise": 0.4, "images": {"image": "n.png"}})
+    graph, resolved = g.build_graph(
+        loaded, {"prompt": "x", "seed": 1, "denoise": 0.4, "images": {"image": "n.png"}}
+    )
     assert graph["10"]["inputs"]["image"] == "n.png" and graph["3"]["inputs"]["denoise"] == 0.4
-    assert loaded.summary()["kind"] == "img2img" and loaded.summary()["image_slots"][0]["label"] == "Photo"
+    assert (
+        loaded.summary()["kind"] == "img2img"
+        and loaded.summary()["image_slots"][0]["label"] == "Photo"
+    )
     # A manual slot mapping does not drop the detected image slots.
-    manual = g.save_user_template("manual photo", copy.deepcopy(IMG2IMG_GRAPH), {"prompt": [{"node": "6", "input": "text"}]})
+    manual = g.save_user_template(
+        "manual photo", copy.deepcopy(IMG2IMG_GRAPH), {"prompt": [{"node": "6", "input": "text"}]}
+    )
     assert list(manual.image_slots) == ["image"] and manual.kind == "img2img"
     assert g.save_user_template("plain", copy.deepcopy(SD_GRAPH)).kind == "t2i"
     edit = g.save_user_template("pp", json.loads(PICTUREPRESS_EDIT))
@@ -686,9 +934,16 @@ def test_bad_user_files_are_skipped(_user_dir):
     _user_dir.mkdir(parents = True)
     (_user_dir / "broken.json").write_text("{not json")
     (_user_dir / "wrong.json").write_text(json.dumps({"schema": 9}))
-    (_user_dir / "dangling.json").write_text(json.dumps({
-        "schema": 1, "id": "x", "graph": SD_GRAPH, "slots": {"prompt": [{"node": "99", "input": "text"}]},
-    }))
+    (_user_dir / "dangling.json").write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "id": "x",
+                "graph": SD_GRAPH,
+                "slots": {"prompt": [{"node": "99", "input": "text"}]},
+            }
+        )
+    )
     g.save_user_template("good", copy.deepcopy(SD_GRAPH))
     assert [t.id for t in g.load_templates()] == SHIPPED_IDS + ["user:good"]
 
@@ -697,6 +952,10 @@ def test_manual_slot_mapping_is_validated():
     chosen = {"prompt": [{"node": "7", "input": "text"}]}
     assert g.save_user_template("manual", copy.deepcopy(SD_GRAPH), chosen).slots == chosen
     with pytest.raises(g.ComfyTemplateError):
-        g.save_user_template("bad", copy.deepcopy(SD_GRAPH), {"prompt": [{"node": "7", "input": "nope"}]})
+        g.save_user_template(
+            "bad", copy.deepcopy(SD_GRAPH), {"prompt": [{"node": "7", "input": "nope"}]}
+        )
     with pytest.raises(g.ComfyTemplateError):
-        g.save_user_template("bad", copy.deepcopy(SD_GRAPH), {"prompt": [{"node": "3", "input": "model"}]})
+        g.save_user_template(
+            "bad", copy.deepcopy(SD_GRAPH), {"prompt": [{"node": "3", "input": "model"}]}
+        )

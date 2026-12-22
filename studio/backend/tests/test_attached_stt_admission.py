@@ -4,6 +4,7 @@
 oMLX and ComfyUI admission unloads an idle sidecar and is refused only while one is loading or transcribing (or
 cannot be unloaded). A sidecar load that allocates is admitted as a local load, with a claim that spans its startup.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -46,7 +47,12 @@ def dictation(monkeypatch):
     def resident():
         return dict(state["stt"])
 
-    def unload(engines = None, *, wait = True, expected_model = None):
+    def unload(
+        engines = None,
+        *,
+        wait = True,
+        expected_model = None,
+    ):
         state["unloads"].append(wait)
         if state["unload_fails"]:
             return ["transformers"]
@@ -84,7 +90,9 @@ def test_an_idle_resident_sidecar_is_unloaded_and_omlx_is_admitted(dictation, en
     assert dictation["stt"] == IDLE
 
 
-def test_an_idle_resident_sidecar_is_unloaded_and_a_comfyui_job_is_admitted(dictation, enabled, monkeypatch):
+def test_an_idle_resident_sidecar_is_unloaded_and_a_comfyui_job_is_admitted(
+    dictation, enabled, monkeypatch
+):
     async def none(*args, **kwargs):
         return []
 
@@ -188,7 +196,12 @@ def stt(monkeypatch, world):
     seen = {"loads": [], "claim": []}
     sidecar = NS(loaded_model = None, device = None)
 
-    def load_stt(model, engine, cancel_event = None, **kwargs):
+    def load_stt(
+        model,
+        engine,
+        cancel_event = None,
+        **kwargs,
+    ):
         seen["loads"].append((model, engine, list(world["omlx"])))
         seen["claim"].append(arbiter._media_held())
         sidecar.loaded_model = model
@@ -299,7 +312,10 @@ def _ggml_sidecar(model_id):
     return sidecar
 
 
-@pytest.mark.parametrize("requested, resident", [("small", "small"), (None, "small"), ("large-v3-turbo", "large-v3-turbo")])
+@pytest.mark.parametrize(
+    "requested, resident",
+    [("small", "small"), (None, "small"), ("large-v3-turbo", "large-v3-turbo")],
+)
 def test_a_ggml_model_that_is_already_resident_is_claimed_too(world, requested, resident):
     hold = run(inference._admit_attached_stt_load(_ggml_sidecar(resident), requested, "gguf"))
     try:
@@ -332,7 +348,9 @@ def test_a_ggml_sidecar_whose_server_died_counts_as_not_resident(world):
 
 
 def test_an_unknown_ggml_model_is_admitted_and_left_to_the_loader_to_refuse(world):
-    hold = run(inference._admit_attached_stt_load(_ggml_sidecar("small"), "not-a-curated-model", "gguf"))
+    hold = run(
+        inference._admit_attached_stt_load(_ggml_sidecar("small"), "not-a-curated-model", "gguf")
+    )
     assert hold is not None
     hold.release()
 
@@ -344,7 +362,12 @@ def _paused_lifecycle(monkeypatch, sidecar):
     """A registry load that parks on a worker thread until the test lets it go, noting what was held when it ran."""
     seen = {"entered": threading.Event(), "go": threading.Event(), "claim": None, "loads": 0}
 
-    def load_stt(model, engine, cancel_event = None, **kwargs):
+    def load_stt(
+        model,
+        engine,
+        cancel_event = None,
+        **kwargs,
+    ):
         seen["loads"] += 1
         seen["claim"] = arbiter._media_held()
         seen["entered"].set()
@@ -358,13 +381,17 @@ def _paused_lifecycle(monkeypatch, sidecar):
 def _warm_entries(stt):
     stt["sidecar"].transcribe = lambda raw, model, language, fast, *a, **k: {"text": "hi"}
     return {
-        "stt_load": lambda: inference.stt_load(NS(model = MODEL, engine = "transformers", device = None), NS(), "user"),
+        "stt_load": lambda: inference.stt_load(
+            NS(model = MODEL, engine = "transformers", device = None), NS(), "user"
+        ),
         "transcribe": lambda: inference._transcribe_audio_result(b"audio", MODEL, None, False),
     }
 
 
 @pytest.mark.parametrize("name", ["stt_load", "transcribe"])
-def test_omlx_is_refused_between_a_warm_reuse_and_its_registry_load(name, stt, world, monkeypatch, dictation):
+def test_omlx_is_refused_between_a_warm_reuse_and_its_registry_load(
+    name, stt, world, monkeypatch, dictation
+):
     stt["sidecar"].loaded_model = MODEL
     dictation["stt"] = dict(RESIDENT)
     seen = _paused_lifecycle(monkeypatch, stt["sidecar"])
@@ -390,7 +417,9 @@ def test_omlx_is_refused_between_a_warm_reuse_and_its_registry_load(name, stt, w
 
 
 @pytest.mark.parametrize("name", ["stt_load", "transcribe"])
-def test_a_warm_reuse_is_refused_with_a_retryable_503_while_omlx_holds(name, stt, world, monkeypatch):
+def test_a_warm_reuse_is_refused_with_a_retryable_503_while_omlx_holds(
+    name, stt, world, monkeypatch
+):
     stt["sidecar"].loaded_model = MODEL
     seen = _paused_lifecycle(monkeypatch, stt["sidecar"])
     entry = _warm_entries(stt)[name]

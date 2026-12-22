@@ -1,4 +1,5 @@
 """Create local Pixal3D presets from the pinned ComfyUI workflow package."""
+
 import argparse
 import json
 from pathlib import Path
@@ -19,7 +20,7 @@ def preset(graph, multi):
         node = nodes[key]
         if node["type"] != expected:
             raise ValueError(f"Template changed at node {key}, expected {expected}")
-        node["widgets_values"][:len(values)] = values
+        node["widgets_values"][: len(values)] = values
     if not multi:
         # Collapse the alternate TRELLIS.2 path so validation needs only Pixal3D.
         bypass = {314: (298, 0), 315: (298, 1), 318: (319, 0)}
@@ -33,16 +34,18 @@ def preset(graph, multi):
             if link[1] in bypass:
                 link[1:3] = bypass[link[1]]
             nodes[link[1]]["outputs"][link[2]]["links"].append(link[0])
-        nodes[313]["widgets_values"][0] = "Pixal3D single image. Load a photo of one object in node 122."
+        nodes[313]["widgets_values"][0] = (
+            "Pixal3D single image. Load a photo of one object in node 122."
+        )
     return graph
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("templates", type=Path)
-    parser.add_argument("destination", type=Path)
+    parser = argparse.ArgumentParser(description = __doc__)
+    parser.add_argument("templates", type = Path)
+    parser.add_argument("destination", type = Path)
     args = parser.parse_args()
-    args.destination.mkdir(parents=True, exist_ok=True)
+    args.destination.mkdir(parents = True, exist_ok = True)
     for multi, source, name in [
         (False, "trellis2_image_to_model", "Single Image"),
         (True, "multi_views", "Four Views"),
@@ -53,6 +56,8 @@ if __name__ == "__main__":
         if target.exists():
             if json.loads(target.read_text(encoding = "utf-8")) == workflow:
                 continue
-            raise SystemExit(f"Keeping existing changes in {target}. Choose a new destination to regenerate.")
+            raise SystemExit(
+                f"Keeping existing changes in {target}. Choose a new destination to regenerate."
+            )
         with target.open("x", encoding = "utf-8") as out:
-            json.dump(workflow, out, indent=2)
+            json.dump(workflow, out, indent = 2)

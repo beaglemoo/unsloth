@@ -8361,7 +8361,9 @@ def _resolve_fork_local_repo(local_repo: str) -> str:
     if not local_repo.strip():
         own = Path(__file__).resolve().parent.parent
         for candidate in (own, Path(_FORK_DEFAULT_REPO).expanduser()):
-            if (candidate / "pyproject.toml").is_file() and (candidate / "studio" / "_fork.py").is_file():
+            if (candidate / "pyproject.toml").is_file() and (
+                candidate / "studio" / "_fork.py"
+            ).is_file():
                 local_repo = str(candidate)
                 break
     if not local_repo.strip():
@@ -8433,7 +8435,9 @@ def _overlay_local_core_package(
         return False
     _step(_LABEL, step_label)
     if not strict:
-        installed = pip_install_try(install_label, "--no-cache-dir", "--no-deps", *args, constrain = False)
+        installed = pip_install_try(
+            install_label, "--no-cache-dir", "--no-deps", *args, constrain = False
+        )
     else:
         pip_install(install_label, "--no-cache-dir", "--no-deps", *args, constrain = False)
         installed = True
@@ -8456,7 +8460,9 @@ def _fork_zoo_pin_installed(*, strict: bool) -> bool:
     if found == expected:
         # Two zoo commits can carry one version (2026.10.6 did), so the version alone cannot tell
         # them apart: the commit uv/pip recorded in direct_url.json must be the pinned one too.
-        recorded = ((_recorded_direct_url("unsloth_zoo") or {}).get("vcs_info") or {}).get("commit_id")
+        recorded = ((_recorded_direct_url("unsloth_zoo") or {}).get("vcs_info") or {}).get(
+            "commit_id"
+        )
         pinned = _fork_zoo_pin()["commit"]
         if recorded == pinned:
             return True
