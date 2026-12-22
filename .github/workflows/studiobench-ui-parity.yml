@@ -34,6 +34,7 @@ on:
       - 'studio/backend/storage/studio_db.py'
       # Creates the provider rows `model_change` clicks in the picker overlay.
       - 'studio/backend/routes/providers.py'
+      - 'studio/backend/core/inference/attached/arbiter.py'
       # The route's models, info helpers and storage: one surface across three files.
       - 'studio/backend/models/providers.py'
       - 'studio/backend/core/inference/providers.py'
