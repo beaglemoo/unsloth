@@ -183,7 +183,9 @@ def test_desktop_guard_uses_selected_root(tmp_path, env, master, studio, alias, 
         ("UNSLOTH_HOME", "UNSLOTH_STUDIO_HOME", "STUDIO_HOME"), (master, studio, alias)
     ):
         env[key] = value.format(home = tmp_path)
-    # Run argument parsing and the guard, stopping before any install work.
+    # This extracted script ends before installation. Exercise the desktop
+    # root guard independently of the fork's earlier blanket refusal.
+    env["UNSLOTH_FORK_ALLOW_INSTALL_SH"] = "1"
     script = (
         _part("install.sh", "#!/bin/sh", "\n_is_verbose() {")
         + "\necho accepted\n}\n_unsloth_main --tauri"
