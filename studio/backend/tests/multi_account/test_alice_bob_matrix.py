@@ -33,6 +33,18 @@ from .support import bearer
 ACTORS = ("owner", "right", "wrong", "unauthenticated", "deactivated")
 
 
+def _router_for_case(case, monkeypatch):
+    if case.module != "routes.attached_comfyui":
+        return case.router
+    from dataclasses import replace
+
+    from routes import attached_engines
+    from utils.attached_engines_settings import DEFAULT_CONFIG
+
+    monkeypatch.setattr(attached_engines, "get_config", lambda: replace(DEFAULT_CONFIG, enabled = True))
+    return attached_engines.router
+
+
 def matrix_parameters():
     for case in OBJECT_ROUTES:
         if case.key in FACTORIES:
@@ -88,7 +100,7 @@ def test_object_route_account_matrix(case, actor, request):
         policy.invalidate_account_cache()
 
     app = FastAPI()
-    app.include_router(case.router, prefix = "/matrix")
+    app.include_router(_router_for_case(case, request.getfixturevalue("monkeypatch")), prefix = "/matrix")
     with TestClient(app, raise_server_exceptions = False) as client:
         response = client.request(
             case.method,
@@ -117,12 +129,12 @@ def test_object_route_account_matrix(case, actor, request):
 @pytest.mark.parametrize(
     "case", [case for case in OBJECT_ROUTES if case.key in FACTORIES], ids = lambda case: case.key
 )
-def test_owner_can_still_use_own_resource(case, accounts):
+def test_owner_can_still_use_own_resource(case, accounts, monkeypatch):
     initialize_workspaces(accounts)
     factory = FACTORIES[case.key]
     params = seed_resource(factory, accounts["unsloth"])
     app = FastAPI()
-    app.include_router(case.router, prefix = "/matrix")
+    app.include_router(_router_for_case(case, monkeypatch), prefix = "/matrix")
     with TestClient(app, raise_server_exceptions = False) as client:
         response = client.request(
             case.method,

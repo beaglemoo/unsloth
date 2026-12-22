@@ -110,6 +110,21 @@ def seed_mcp(account) -> dict[str, str]:
     return {"server_id": SERVER_ID}
 
 
+COMFY_TEMPLATE_ID = "user:matrix-template"
+
+
+@seeder("comfy-template")
+def seed_comfy_template(account) -> dict[str, str]:
+    """Imported ComfyUI templates are installation-owner resources."""
+    if account.is_owner:
+        from core.inference.attached.comfyui_graphs import user_templates_dir
+
+        directory = user_templates_dir()
+        directory.mkdir(parents = True, exist_ok = True)
+        (directory / "matrix-template.json").write_text("{}\n", encoding = "utf-8")
+    return {"template_id": COMFY_TEMPLATE_ID}
+
+
 SKILL_NAME = "matrix-skill"
 
 
@@ -199,6 +214,12 @@ CORE_FACTORIES = {
         "mcp", {"tool_name": "refresh"}, success = 400
     ),
     "routes.mcp_servers:GET:/{server_id}/tools": Factory("mcp", success = 409),
+    "routes.attached_comfyui:DELETE:/comfyui/templates/{template_id}": Factory(
+        "comfy-template",
+        right = (403,),
+        wrong = (403,),
+        reason = "imported ComfyUI templates are installation-owner resources",
+    ),
     "routes.skills:PUT:/{name}/enabled": Factory(
         "skill", {"enabled": False}, fragment = SKILL_NAME, absent = SENTINEL
     ),

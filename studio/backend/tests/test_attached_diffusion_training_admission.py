@@ -25,6 +25,11 @@ from .test_diffusion_training import _BODY, client  # noqa: F401
 START = "/api/train/diffusion/start"
 
 
+@pytest.fixture(autouse = True)
+def _healthy_diffusers(healthy_diffusers):
+    """Admission tests exercise the route after its optional capability check."""
+
+
 def run(coro):
     return asyncio.run(coro)
 
