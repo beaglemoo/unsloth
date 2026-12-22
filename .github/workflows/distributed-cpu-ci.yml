@@ -6,7 +6,7 @@
 # unsloth, torch and sibling test modules, not studio, yet Backend CI's path list matched
 # about 99% of commits, so they ran (and queued) on every Studio PR. The paths below are
 # their import closure (tests/test_ci_repo_cpu_shards.py checks it stays covered). unsloth_zoo
-# comes from git main, so the nightly run catches zoo drift that no path here can see.
+# uses the same revision as the fork installer.
 
 name: Distributed CPU CI
 
@@ -14,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'unsloth/**'
+      - 'studio/fork-pins.toml'
       # The multi-rank suites and the sibling test modules they import.
       - 'tests/test_fsdp*.py'
       - 'tests/test_*gloo*.py'
@@ -42,6 +43,7 @@ on:
     branches: [main]
     paths:
       - 'unsloth/**'
+      - 'studio/fork-pins.toml'
       # The multi-rank suites and the sibling test modules they import.
       - 'tests/test_fsdp*.py'
       - 'tests/test_*gloo*.py'
@@ -351,12 +353,14 @@ jobs:
           uv pip install --system 'transformers>=4.51,<=5.18.0'
           # bitsandbytes: hard import in unsloth/models/_utils.py; recent versions import on CPU.
           uv pip install --system 'bitsandbytes>=0.45'
-          # zoo from git main (needed by the conftest preload), with deps so triton is installed.
+          # Use the installed fork revision, with deps so triton is installed.
           # This job installs the checkout with --no-deps, so resolve Zoo with
           # the fork's TRL window. Core separately tests the latest TRL.
           trl_spec="$(grep -m1 '^trl>=' studio/backend/requirements/no-torch-runtime.txt)"
+          zoo_sha="$(python3 -c 'import tomllib; print(tomllib.load(open("studio/fork-pins.toml", "rb"))["unsloth-zoo"]["commit"])')"
+          [[ "$zoo_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid Zoo pin"; exit 1; }
           for attempt in 1 2 3; do
-            if uv pip install --system "$trl_spec" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"; then
+            if uv pip install --system "$trl_spec" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo@${zoo_sha}"; then
               break
             fi
             [ "$attempt" -eq 3 ] && { echo "::error::unsloth_zoo install failed after 3 attempts"; exit 1; }
@@ -433,8 +437,10 @@ jobs:
           uv pip install --system --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
             'torch>=2.4,<2.11' 'torchvision<0.26' 'torchaudio<2.11'
           uv pip install --system 'bitsandbytes>=0.45'
+          zoo_sha="$(python3 -c 'import tomllib; print(tomllib.load(open("studio/fork-pins.toml", "rb"))["unsloth-zoo"]["commit"])')"
+          [[ "$zoo_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid Zoo pin"; exit 1; }
           for attempt in 1 2 3; do
-            if uv pip install --system "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"; then
+            if uv pip install --system "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo@${zoo_sha}"; then
               break
             fi
             [ "$attempt" -eq 3 ] && { echo "::error::unsloth_zoo install failed after 3 attempts"; exit 1; }
