@@ -55,6 +55,9 @@ runs:
       run: |
         mkdir -p logs
         set -o pipefail
+        if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+          export UNSLOTH_FORK_ALLOW_INSTALL_SH=1
+        fi
         # Elapsed-seconds prefix for the step log only, downstream of tee so logs/install.log is unchanged.
         # `|| [ -n "$line" ]` keeps a final unterminated line.
         bash install.sh --local --no-torch 2>&1 \
