@@ -1,21 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
-import {
-  Add01Icon,
-  Delete02Icon,
-  Settings01Icon,
-  ShuffleIcon,
-} from "@hugeicons/core-free-icons";
+import { Add01Icon, Delete02Icon, Settings01Icon, ShuffleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AdvancedDisclosure } from "@/components/advanced-disclosure";
 import { ImageDropzone } from "@/components/image-dropzone";
 import { Button } from "@/components/ui/button";
 import { InfoHint } from "@/components/ui/info-hint";
@@ -32,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAttachedEnginesStore } from "@/features/attached-engines/attached-engines-store";
 import { ParamSlider } from "@/features/chat";
 import { useSettingsDialogStore } from "@/features/settings/stores/settings-dialog-store";
+import { usePersistedToggle } from "@/hooks/use-persisted-toggle";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { type GalleryImage, fetchGalleryObjectUrl, galleryThumbnailUrl } from "../api";
@@ -60,6 +50,7 @@ import {
   buildGenerateRequest,
   defaultParams,
   editOutputSize,
+  firstUsableTemplate,
   fixedSamplingNote,
   hasSlot,
   keepsInputSize,
@@ -76,7 +67,10 @@ import { ComfyuiImportDialog } from "./comfyui-import-dialog";
 const PROGRESS_POLL_MS = 400;
 
 /** The run state the Images page mirrors into its own progress card and gallery strip. */
-export type ComfyRunState = { running: boolean; progress: ComfyProgress | null };
+export type ComfyRunState = {
+  running: boolean;
+  progress: ComfyProgress | null;
+};
 
 const EDIT_PROMPT_EXAMPLE = "Make the sky stormy and dark, keep everything else the same.";
 
@@ -160,9 +154,8 @@ function SideInput({
   useEffect(() => setDraft(String(value)), [value]);
   const commit = () => {
     const parsed = Number(draft);
-    const next = Number.isFinite(parsed) && draft.trim() !== ""
-      ? snapSide(parsed, template.limits)
-      : value;
+    const next =
+      Number.isFinite(parsed) && draft.trim() !== "" ? snapSide(parsed, template.limits) : value;
     setDraft(String(next));
     if (next !== value) onCommit(next);
   };
@@ -261,6 +254,7 @@ export function ComfyuiCreatePanel({
   const [notice, setNotice] = useState<ComfyFailure | null>(null);
   const [lastSeed, setLastSeed] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = usePersistedToggle("unsloth_images_comfy_advanced_open");
   const mounted = useRef(true);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const loadTicket = useRef(0);
@@ -334,7 +328,7 @@ export function ComfyuiCreatePanel({
       else store.setParams(defaultParams(current));
       return;
     }
-    const first = templates[0];
+    const first = firstUsableTemplate(templates) ?? templates[0];
     store.setTemplateId(first.id);
     store.setParams({
       ...defaultParams(first),
@@ -455,7 +449,10 @@ export function ComfyuiCreatePanel({
           return;
         }
         const url = `/api/inference/images/gallery/${encodeURIComponent(id)}/file`;
-        const attached = await attachGalleryInput(slot.name, { galleryId: id, url });
+        const attached = await attachGalleryInput(slot.name, {
+          galleryId: id,
+          url,
+        });
         if (attached === null) missingInput = true;
       }),
     );
@@ -572,7 +569,9 @@ export function ComfyuiCreatePanel({
 
   const updateLora = (index: number, change: Partial<ComfyLoraRow>) => {
     if (!params) return;
-    patch({ loras: params.loras.map((row, i) => (i === index ? { ...row, ...change } : row)) });
+    patch({
+      loras: params.loras.map((row, i) => (i === index ? { ...row, ...change } : row)),
+    });
   };
 
   const missing = template ? missingModelList(template) : [];
@@ -597,9 +596,7 @@ export function ComfyuiCreatePanel({
         {notice ? (
           <Notice failure={notice} onOpenSettings={openSettings} onUnload={onUnloadStudioModel} />
         ) : (
-          <p className="text-xs text-muted-foreground">
-            No ComfyUI templates are available.
-          </p>
+          <p className="text-xs text-muted-foreground">No ComfyUI templates are available.</p>
         )}
         <Button type="button" size="sm" variant="secondary" onClick={() => void loadTemplates()}>
           Reload templates
@@ -610,8 +607,8 @@ export function ComfyuiCreatePanel({
     body = (
       <>
         <PanelField
-          label="Template"
-          hint="A ComfyUI graph with its parameters exposed. Qwen-Image 2.1 ships with Studio; import your own API-format graph."
+          label="What to make"
+          hint="Fast uses Qwen-Image 2.1 Turbo (8 steps). Standard uses the full model (25 steps) and takes about twice as long. Imported ComfyUI graphs are listed here too."
         >
           <div className="flex items-center gap-2">
             <Select value={template.id} onValueChange={selectTemplate} disabled={running}>
@@ -627,15 +624,6 @@ export function ComfyuiCreatePanel({
                 ))}
               </SelectContent>
             </Select>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={running}
-              onClick={() => setImportOpen(true)}
-            >
-              Import graph
-            </Button>
           </div>
         </PanelField>
 
@@ -698,20 +686,6 @@ export function ComfyuiCreatePanel({
           />
         </PanelField>
 
-        {hasSlot(template, "negative_prompt") ? (
-          <PanelField
-            label="Negative prompt"
-            hint="What to steer the image away from. Models run at low CFG often ignore it."
-          >
-            <Textarea
-              rows={2}
-              className="image-prompt-box rounded-lg"
-              value={params.negativePrompt}
-              onChange={(e) => patch({ negativePrompt: e.target.value })}
-            />
-          </PanelField>
-        ) : null}
-
         {hasSlot(template, "width") || hasSlot(template, "height") ? (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Size presets">
@@ -725,9 +699,10 @@ export function ComfyuiCreatePanel({
                     type="button"
                     size="sm"
                     variant={active ? "default" : "secondary"}
-                    className="h-7 px-2.5 text-xs"
+                    className={cn("h-7 px-2.5 text-xs", active && "ring-2 ring-foreground/60")}
                     disabled={sizeLocked}
                     aria-pressed={active}
+                    title={`${w} x ${h}`}
                     onClick={() => patch({ width: w, height: h })}
                   >
                     {label}
@@ -748,22 +723,6 @@ export function ComfyuiCreatePanel({
                 </Button>
               ) : null}
             </div>
-            <div className="flex gap-2">
-              <SideInput
-                label="Width"
-                value={params.width}
-                disabled={sizeLocked}
-                template={template}
-                onCommit={(width) => patch({ width })}
-              />
-              <SideInput
-                label="Height"
-                value={params.height}
-                disabled={sizeLocked}
-                template={template}
-                onCommit={(height) => patch({ height })}
-              />
-            </div>
           </div>
         ) : null}
 
@@ -782,241 +741,299 @@ export function ComfyuiCreatePanel({
             />
           </div>
         ) : null}
-        {hasSlot(template, "reference_resolution") ? (
-          <PanelField
-            label="Reference resolution"
-            hint="The input is resized to about this many pixels per side before it guides the edit. Lower is faster and uses less memory."
-          >
-            <Select
-              value={String(params.referenceResolution)}
-              onValueChange={(v) => patch({ referenceResolution: Number(v) })}
-              disabled={running}
+        <AdvancedDisclosure
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen}
+          description="Optional. The defaults suit most pictures."
+        >
+          {hasSlot(template, "negative_prompt") ? (
+            <PanelField
+              label="Negative prompt"
+              hint="What to steer the image away from. Models run at low CFG often ignore it."
             >
-              <SelectTrigger aria-label="Reference resolution" className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(() => {
-                  const base: number[] = [
-                    ...(keepsInputSize(template) ? [0] : []),
-                    ...REFERENCE_RESOLUTION_CHOICES,
-                  ];
-                  return base.includes(params.referenceResolution)
-                    ? base
-                    : [params.referenceResolution, ...base];
-                })().map((value) => (
-                  <SelectItem key={value} value={String(value)} className="text-xs">
-                    {value === 0 ? "Keep input size" : `${value} px`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="text-ui-11 text-muted-foreground">
-              {firstInput
-                ? (() => {
-                    const out = editOutputSize(
-                      firstInput.width,
-                      firstInput.height,
-                      params.referenceResolution,
-                    );
-                    return params.referenceResolution === 0
-                      ? `Output about ${out.width} x ${out.height}, follows the input size`
-                      : `Output about ${out.width} x ${out.height}, follows the input's shape`;
-                  })()
-                : params.referenceResolution === 0
-                  ? "Output follows the input size"
-                  : "Output follows the input's shape"}
-            </span>
-          </PanelField>
-        ) : null}
-
-        {fixedSamplingNote(template) ? (
-          <p className="pt-1 text-xs leading-snug text-muted-foreground">
-            {fixedSamplingNote(template)}
-          </p>
-        ) : null}
-        {hasSlot(template, "steps") ? (
-          <div className="pt-1">
+              <Textarea
+                rows={2}
+                className="image-prompt-box rounded-lg"
+                value={params.negativePrompt}
+                onChange={(e) => patch({ negativePrompt: e.target.value })}
+              />
+            </PanelField>
+          ) : null}
+          {hasSlot(template, "width") || hasSlot(template, "height") ? (
+            <div className="flex gap-2">
+              <SideInput
+                label="Width"
+                value={params.width}
+                disabled={sizeLocked}
+                template={template}
+                onCommit={(width) => patch({ width })}
+              />
+              <SideInput
+                label="Height"
+                value={params.height}
+                disabled={sizeLocked}
+                template={template}
+                onCommit={(height) => patch({ height })}
+              />
+            </div>
+          ) : null}
+          {hasSlot(template, "reference_resolution") ? (
+            <PanelField
+              label="Reference resolution"
+              hint="The input is resized to about this many pixels per side before it guides the edit. Lower is faster and uses less memory."
+            >
+              <Select
+                value={String(params.referenceResolution)}
+                onValueChange={(v) => patch({ referenceResolution: Number(v) })}
+                disabled={running}
+              >
+                <SelectTrigger aria-label="Reference resolution" className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(() => {
+                    const base: number[] = [
+                      ...(keepsInputSize(template) ? [0] : []),
+                      ...REFERENCE_RESOLUTION_CHOICES,
+                    ];
+                    return base.includes(params.referenceResolution)
+                      ? base
+                      : [params.referenceResolution, ...base];
+                  })().map((value) => (
+                    <SelectItem key={value} value={String(value)} className="text-xs">
+                      {value === 0 ? "Keep input size" : `${value} px`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-ui-11 text-muted-foreground">
+                {firstInput
+                  ? (() => {
+                      const out = editOutputSize(
+                        firstInput.width,
+                        firstInput.height,
+                        params.referenceResolution,
+                      );
+                      return params.referenceResolution === 0
+                        ? `Output about ${out.width} x ${out.height}, follows the input size`
+                        : `Output about ${out.width} x ${out.height}, follows the input's shape`;
+                    })()
+                  : params.referenceResolution === 0
+                    ? "Output follows the input size"
+                    : "Output follows the input's shape"}
+              </span>
+            </PanelField>
+          ) : null}
+          {fixedSamplingNote(template) ? (
+            <p className="pt-1 text-xs leading-snug text-muted-foreground">
+              {fixedSamplingNote(template)}
+            </p>
+          ) : null}
+          {hasSlot(template, "steps") ? (
+            <div className="pt-1">
+              <ParamSlider
+                inline={true}
+                label="Steps"
+                info="Denoising steps. More take longer and do not always look better."
+                value={params.steps}
+                min={template.limits.steps[0]}
+                max={template.limits.steps[1]}
+                step={1}
+                onChange={(steps) => patch({ steps })}
+                disabled={running}
+              />
+            </div>
+          ) : null}
+          {hasSlot(template, "cfg") ? (
             <ParamSlider
               inline={true}
-              label="Steps"
-              info="Denoising steps. More take longer and do not always look better."
-              value={params.steps}
-              min={template.limits.steps[0]}
-              max={template.limits.steps[1]}
-              step={1}
-              onChange={(steps) => patch({ steps })}
+              label="CFG"
+              info="How strongly the model follows the prompt. Distilled models want a low value."
+              value={params.cfg}
+              min={template.limits.cfg[0]}
+              max={template.limits.cfg[1]}
+              step={0.5}
+              onChange={(cfg) => patch({ cfg })}
               disabled={running}
             />
-          </div>
-        ) : null}
-        {hasSlot(template, "cfg") ? (
-          <ParamSlider
-            inline={true}
-            label="CFG"
-            info="How strongly the model follows the prompt. Distilled models want a low value."
-            value={params.cfg}
-            min={template.limits.cfg[0]}
-            max={template.limits.cfg[1]}
-            step={0.5}
-            onChange={(cfg) => patch({ cfg })}
-            disabled={running}
-          />
-        ) : null}
-        {hasSlot(template, "batch_size") ? (
-          <ParamSlider
-            inline={true}
-            label="Batch size"
-            info="Images made at once from the same seed."
-            value={params.batchSize}
-            min={template.limits.batchSize[0]}
-            max={template.limits.batchSize[1]}
-            step={1}
-            onChange={(batchSize) => patch({ batchSize })}
-            disabled={running}
-          />
-        ) : null}
+          ) : null}
+          {hasSlot(template, "batch_size") ? (
+            <ParamSlider
+              inline={true}
+              label="Batch size"
+              info="Images made at once from the same seed."
+              value={params.batchSize}
+              min={template.limits.batchSize[0]}
+              max={template.limits.batchSize[1]}
+              step={1}
+              onChange={(batchSize) => patch({ batchSize })}
+              disabled={running}
+            />
+          ) : null}
 
-        {hasSlot(template, "sampler") || hasSlot(template, "scheduler") ? (
-          <div className="flex gap-2">
-            {hasSlot(template, "sampler") ? (
-              <div className="min-w-0 flex-1">
-                <OptionSelect
-                  label="Sampler"
-                  value={params.sampler}
-                  options={samplerOptions.samplers}
-                  onChange={(sampler) => patch({ sampler })}
-                />
-              </div>
-            ) : null}
-            {hasSlot(template, "scheduler") ? (
-              <div className="min-w-0 flex-1">
-                <OptionSelect
-                  label="Scheduler"
-                  value={params.scheduler}
-                  options={samplerOptions.schedulers}
-                  onChange={(scheduler) => patch({ scheduler })}
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {hasSlot(template, "seed") ? (
-          <PanelField
-            label="Seed"
-            hint="Leave empty for a fresh random seed each run."
-            className="pt-1"
-          >
+          {hasSlot(template, "sampler") || hasSlot(template, "scheduler") ? (
             <div className="flex gap-2">
-              <Input
-                placeholder="Random if empty"
-                inputMode="numeric"
-                aria-label="Seed"
-                value={params.seed}
-                onChange={(e) => patch({ seed: e.target.value })}
-              />
-              <Button
-                type="button"
-                size="icon"
-                variant="secondary"
-                aria-label="Randomize seed"
-                disabled={running}
-                onClick={() => patch({ seed: randomSeed() })}
-              >
-                <HugeiconsIcon icon={ShuffleIcon} className="size-4" />
-              </Button>
+              {hasSlot(template, "sampler") ? (
+                <div className="min-w-0 flex-1">
+                  <OptionSelect
+                    label="Sampler"
+                    value={params.sampler}
+                    options={samplerOptions.samplers}
+                    onChange={(sampler) => patch({ sampler })}
+                  />
+                </div>
+              ) : null}
+              {hasSlot(template, "scheduler") ? (
+                <div className="min-w-0 flex-1">
+                  <OptionSelect
+                    label="Scheduler"
+                    value={params.scheduler}
+                    options={samplerOptions.schedulers}
+                    onChange={(scheduler) => patch({ scheduler })}
+                  />
+                </div>
+              ) : null}
             </div>
-            {lastSeed !== null ? (
-              <button
-                type="button"
-                className="self-start text-ui-11 text-muted-foreground underline-offset-2 hover:underline"
-                onClick={() => patch({ seed: String(lastSeed) })}
-              >
-                Last seed {lastSeed}: use again
-              </button>
-            ) : null}
-          </PanelField>
-        ) : null}
+          ) : null}
 
-        {template.supportsLora ? (
-          <PanelField
-            label="LoRAs"
-            hint="Adapter files from ComfyUI's loras folder, applied on top of the model. Strength 1.0 is full effect."
-          >
-            <div className="space-y-2">
-              {params.loras.map((row, index) => (
-                <div key={index} className="flex items-center gap-2">
-                  {loras.length > 0 ? (
-                    <Select value={row.name} onValueChange={(name) => updateLora(index, { name })}>
-                      <SelectTrigger aria-label={`LoRA ${index + 1}`} className="h-8 min-w-0 flex-1 text-xs">
-                        <SelectValue placeholder="Choose a LoRA" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(loras.includes(row.name) || !row.name ? loras : [row.name, ...loras]).map(
-                          (file) => (
+          {hasSlot(template, "seed") ? (
+            <PanelField
+              label="Seed"
+              hint="Leave empty for a fresh random seed each run."
+              className="pt-1"
+            >
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Random if empty"
+                  inputMode="numeric"
+                  aria-label="Seed"
+                  value={params.seed}
+                  onChange={(e) => patch({ seed: e.target.value })}
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="secondary"
+                  aria-label="Randomize seed"
+                  disabled={running}
+                  onClick={() => patch({ seed: randomSeed() })}
+                >
+                  <HugeiconsIcon icon={ShuffleIcon} className="size-4" />
+                </Button>
+              </div>
+              {lastSeed !== null ? (
+                <button
+                  type="button"
+                  className="self-start text-ui-11 text-muted-foreground underline-offset-2 hover:underline"
+                  onClick={() => patch({ seed: String(lastSeed) })}
+                >
+                  Last seed {lastSeed}: use again
+                </button>
+              ) : null}
+            </PanelField>
+          ) : null}
+
+          {template.supportsLora ? (
+            <PanelField
+              label="LoRAs"
+              hint="Adapter files from ComfyUI's loras folder, applied on top of the model. Strength 1.0 is full effect."
+            >
+              <div className="space-y-2">
+                {params.loras.map((row, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    {loras.length > 0 ? (
+                      <Select
+                        value={row.name}
+                        onValueChange={(name) => updateLora(index, { name })}
+                      >
+                        <SelectTrigger
+                          aria-label={`LoRA ${index + 1}`}
+                          className="h-8 min-w-0 flex-1 text-xs"
+                        >
+                          <SelectValue placeholder="Choose a LoRA" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(loras.includes(row.name) || !row.name
+                            ? loras
+                            : [row.name, ...loras]
+                          ).map((file) => (
                             <SelectItem key={file} value={file} className="text-xs">
                               {file}
                             </SelectItem>
-                          ),
-                        )}
-                      </SelectContent>
-                    </Select>
-                  ) : (
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Input
+                        aria-label={`LoRA ${index + 1}`}
+                        className="h-8 min-w-0 flex-1 text-xs"
+                        placeholder="File name"
+                        value={row.name}
+                        onChange={(e) => updateLora(index, { name: e.target.value })}
+                      />
+                    )}
                     <Input
-                      aria-label={`LoRA ${index + 1}`}
-                      className="h-8 min-w-0 flex-1 text-xs"
-                      placeholder="File name"
-                      value={row.name}
-                      onChange={(e) => updateLora(index, { name: e.target.value })}
+                      type="number"
+                      aria-label={`LoRA ${index + 1} strength`}
+                      className="h-8 w-20 text-xs"
+                      min={-4}
+                      max={4}
+                      step={0.05}
+                      value={row.strength}
+                      onChange={(e) => {
+                        const strength = Number(e.target.value);
+                        if (Number.isFinite(strength)) updateLora(index, { strength });
+                      }}
                     />
-                  )}
-                  <Input
-                    type="number"
-                    aria-label={`LoRA ${index + 1} strength`}
-                    className="h-8 w-20 text-xs"
-                    min={-4}
-                    max={4}
-                    step={0.05}
-                    value={row.strength}
-                    onChange={(e) => {
-                      const strength = Number(e.target.value);
-                      if (Number.isFinite(strength)) updateLora(index, { strength });
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Remove LoRA ${index + 1}`}
-                    className="size-8 shrink-0"
-                    onClick={() => patch({ loras: params.loras.filter((_, i) => i !== index) })}
-                  >
-                    <HugeiconsIcon icon={Delete02Icon} className="size-4" />
-                  </Button>
-                </div>
-              ))}
-              {loras.length === 0 && reachable ? (
-                <p className="text-ui-11 text-muted-foreground">
-                  ComfyUI lists no LoRA files. Type a file name from its loras folder.
-                </p>
-              ) : null}
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={params.loras.length >= MAX_LORAS || running}
-                onClick={() =>
-                  patch({ loras: [...params.loras, { name: loras[0] ?? "", strength: 1 }] })
-                }
-              >
-                <HugeiconsIcon icon={Add01Icon} className="mr-1.5 size-3.5" />
-                Add LoRA
-              </Button>
-            </div>
-          </PanelField>
-        ) : null}
-
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Remove LoRA ${index + 1}`}
+                      className="size-8 shrink-0"
+                      onClick={() =>
+                        patch({
+                          loras: params.loras.filter((_, i) => i !== index),
+                        })
+                      }
+                    >
+                      <HugeiconsIcon icon={Delete02Icon} className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+                {loras.length === 0 && reachable ? (
+                  <p className="text-ui-11 text-muted-foreground">
+                    ComfyUI lists no LoRA files. Type a file name from its loras folder.
+                  </p>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={params.loras.length >= MAX_LORAS || running}
+                  onClick={() =>
+                    patch({
+                      loras: [...params.loras, { name: loras[0] ?? "", strength: 1 }],
+                    })
+                  }
+                >
+                  <HugeiconsIcon icon={Add01Icon} className="mr-1.5 size-3.5" />
+                  Add LoRA
+                </Button>
+              </div>
+            </PanelField>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="self-start"
+            disabled={running}
+            onClick={() => setImportOpen(true)}
+          >
+            Import ComfyUI graph
+          </Button>
+        </AdvancedDisclosure>
       </>
     );
   }

@@ -528,15 +528,17 @@ def test_samplers_fall_back_on_an_unexpected_payload(client, world, payload):
 
 
 def test_templates_list_shipped_with_missing_models(client, world):
+    world.fake.models["diffusion_models"].append("qwen_image_2.1_turbo_bf16.safetensors")
     body = client.get(url("/templates")).json()
     assert body["comfyui_reachable"] is True
-    template, turbo, uncensored, img2img, edit = body["templates"]
+    turbo, template, uncensored, turbo_edit, edit, img2img = body["templates"]
     assert (img2img["id"], img2img["kind"]) == ("qwen-image-2.1-img2img", "img2img")
     assert (edit["id"], edit["kind"]) == ("qwen-image-2.1-edit", "edit")
+    assert (turbo_edit["id"], turbo_edit["kind"]) == ("qwen-image-2.1-turbo-edit", "edit")
     assert turbo["id"] == "qwen-image-2.1-turbo-t2i" and turbo["kind"] == "t2i"
     assert (
         uncensored["id"] == "qwen-image-2.1-t2i-uncensored"
-        and uncensored["name"] == "Qwen-Image 2.1 (uncensored)"
+        and uncensored["name"] == "Create a picture (uncensored, slower)"
     )
     assert uncensored["supports_lora"] is True
     assert uncensored["missing_models"] == {"loras": ["qwen-image-2.1-uncensored-lora.safetensors"]}
@@ -574,11 +576,12 @@ def test_import_list_and_delete_a_user_graph(client, world):
     assert body["slot_targets"]["prompt"] == [{"node": "6", "input": "text"}]
     ids = [t["id"] for t in client.get(url("/templates")).json()["templates"]]
     assert ids == [
-        TEMPLATE,
         "qwen-image-2.1-turbo-t2i",
+        TEMPLATE,
         "qwen-image-2.1-t2i-uncensored",
-        "qwen-image-2.1-img2img",
+        "qwen-image-2.1-turbo-edit",
         "qwen-image-2.1-edit",
+        "qwen-image-2.1-img2img",
         "user:my-sd",
     ]
     assert client.delete(url("/templates/user:my-sd")).json() == {"deleted": "user:my-sd"}
@@ -632,7 +635,7 @@ def test_import_checks_node_types_against_comfyui(client, world):
     response = client.post(url("/templates/import"), json = {"name": "SD", "graph": SD_GRAPH})
     assert response.status_code == 422 and "CLIPTextEncode" in response.json()["detail"]
     assert (
-        client.get(url("/templates")).json()["templates"][-1]["id"] == "qwen-image-2.1-edit"
+        client.get(url("/templates")).json()["templates"][-1]["id"] == "qwen-image-2.1-img2img"
     )  # nothing stored
 
 
@@ -798,7 +801,7 @@ def test_generate_image_errors_are_params_errors_before_admission(client, world)
 
 def test_templates_list_the_image_templates_with_kinds_and_slots(client, world):
     listed = {t["id"]: t for t in client.get(url("/templates")).json()["templates"]}
-    assert [t["kind"] for t in listed.values()] == ["t2i", "t2i", "t2i", "img2img", "edit"]
+    assert [t["kind"] for t in listed.values()] == ["t2i", "t2i", "t2i", "edit", "edit", "img2img"]
     img2img, edit, t2i = listed[IMG2IMG], listed[EDIT], listed[TEMPLATE]
     assert (
         img2img["image_slots"]
@@ -812,7 +815,7 @@ def test_templates_list_the_image_templates_with_kinds_and_slots(client, world):
         and img2img["defaults"]["denoise"] == 0.8
     )
     assert "reference_resolution" in edit["slots"] and "width" not in edit["slots"]
-    assert edit["defaults"]["reference_resolution"] == 1024 and edit["limits"]["batch_size"] == [
+    assert edit["defaults"]["reference_resolution"] == 992 and edit["limits"]["batch_size"] == [
         1,
         1,
     ]

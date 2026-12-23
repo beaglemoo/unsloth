@@ -81,7 +81,7 @@ export type ComfyInput =
   | { kind: "data"; dataUrl: string; width: number; height: number }
   | { kind: "gallery"; galleryId: string; previewUrl: string; width: number; height: number };
 
-export const REFERENCE_RESOLUTION_CHOICES = [512, 768, 1024] as const;
+export const REFERENCE_RESOLUTION_CHOICES = [512, 768, 992] as const;
 
 export const DEFAULT_LIMITS: ComfyLimits = {
   steps: [1, 100],
@@ -143,11 +143,11 @@ export function samplerOptionsFromApi(raw: unknown): SamplerOptions {
 
 /** [label, width, height]; every side is a multiple of 16. */
 export const SIZE_PRESETS: ReadonlyArray<readonly [string, number, number]> = [
-  ["1:1", 1024, 1024],
-  ["3:2", 1216, 832],
-  ["2:3", 832, 1216],
-  ["16:9", 1344, 768],
-  ["9:16", 768, 1344],
+  ["Square", 1024, 1024],
+  ["Landscape", 1216, 832],
+  ["Portrait", 832, 1216],
+  ["Wide", 1344, 768],
+  ["Tall", 768, 1344],
 ];
 
 const isObj = (value: unknown): value is Obj =>
@@ -472,11 +472,14 @@ export function pickTemplateForInput(
   templates: readonly ComfyTemplate[],
 ): ComfyTemplate | null {
   if (current && current.imageSlots.length > 0) return current;
-  return (
-    templates.find((t) => t.kind === "img2img" && t.imageSlots.length > 0) ??
-    templates.find((t) => t.imageSlots.length > 0) ??
-    null
-  );
+  const takesImage = templates.filter((t) => t.imageSlots.length > 0);
+  const edits = takesImage.filter((t) => t.kind === "edit");
+  return firstUsableTemplate(edits.length > 0 ? edits : takesImage);
+}
+
+/** The first template whose model files are all there (or not known to be missing), else the first. */
+export function firstUsableTemplate(templates: readonly ComfyTemplate[]): ComfyTemplate | null {
+  return templates.find((t) => missingModelList(t).length === 0) ?? templates[0] ?? null;
 }
 
 // ---------------------------------------------------------------- recall

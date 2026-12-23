@@ -376,6 +376,7 @@ import {
   REFERENCE_RESOLUTION_CHOICES,
   applyRecall,
   editOutputSize,
+  firstUsableTemplate,
   keepsInputSize,
   pickTemplateForInput,
   recallFromImage,
@@ -473,7 +474,7 @@ test("editOutputSize follows ComfyUI's resize to resolution squared in multiples
   assert.deepEqual(editOutputSize(1000, 1000, 1024), { width: 1024, height: 1024 });
   assert.deepEqual(editOutputSize(1500, 1000, 1024), { width: 1248, height: 832 });
   assert.deepEqual(editOutputSize(1000, 1500, 768), { width: 640, height: 928 });
-  assert.deepEqual(REFERENCE_RESOLUTION_CHOICES, [512, 768, 1024]);
+  assert.deepEqual(REFERENCE_RESOLUTION_CHOICES, [512, 768, 992]);
 });
 
 test("editOutputSize with resolution 0 follows the input size in multiples of 32", () => {
@@ -502,13 +503,24 @@ test("a template defaulting to reference resolution 0 keeps 0 in defaults, recon
   assert.equal(reconcileParams({ ...defaultParams(edit), referenceResolution: 0 }, edit).referenceResolution, 256);
 });
 
-test("pickTemplateForInput keeps an image template, else prefers img2img", () => {
+test("pickTemplateForInput keeps an image template, else prefers editing", () => {
   const [t2i, img, edit] = all();
   assert.equal(pickTemplateForInput(edit, all())?.id, "qwen-image-2.1-edit");
-  assert.equal(pickTemplateForInput(t2i, all())?.id, "qwen-image-2.1-img2img");
+  assert.equal(pickTemplateForInput(t2i, all())?.id, "qwen-image-2.1-edit");
   assert.equal(pickTemplateForInput(null, [t2i, edit])?.id, "qwen-image-2.1-edit");
   assert.equal(pickTemplateForInput(t2i, [t2i]), null);
   assert.equal(pickTemplateForInput(img, [t2i]), img);
+});
+
+test("automatic selection skips a template whose model files are missing", () => {
+  const [t2i, img, edit] = all();
+  const missing = { diffusion_models: ["turbo.safetensors"] };
+  const turbo = { ...t2i, id: "turbo", missingModels: missing };
+  const turboEdit = { ...edit, id: "turbo-edit", missingModels: missing };
+  assert.equal(firstUsableTemplate([turbo, t2i])?.id, t2i.id);
+  assert.equal(firstUsableTemplate([turbo])?.id, "turbo");
+  assert.equal(firstUsableTemplate([]), null);
+  assert.equal(pickTemplateForInput(t2i, [turbo, t2i, turboEdit, edit, img])?.id, edit.id);
 });
 
 test("reconcileParams clamps denoise and snaps the reference resolution", () => {

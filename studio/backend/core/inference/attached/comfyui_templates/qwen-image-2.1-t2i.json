@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "qwen-image-2.1-t2i",
-  "name": "Qwen-Image 2.1 (text to image)",
+  "name": "Create a picture (standard, slower)",
   "kind": "t2i",
   "graph": {
     "1": {

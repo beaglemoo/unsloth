@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "qwen-image-2.1-edit",
-  "name": "Qwen-Image 2.1 (edit with instructions)",
+  "name": "Edit a picture (standard, slower)",
   "kind": "edit",
   "graph": {
     "1": {
@@ -44,7 +44,7 @@
         ],
         "prompt": "",
         "negative_prompt": "",
-        "resolution": 1024,
+        "resolution": 992,
         "images.image_1": [
           "4",
           0
@@ -180,7 +180,7 @@
     "cfg": 1.0,
     "sampler": "euler",
     "scheduler": "simple",
-    "reference_resolution": 1024
+    "reference_resolution": 992
   },
   "limits": {
     "steps": [
