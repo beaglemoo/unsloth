@@ -70,6 +70,7 @@ MAX_IMAGE_SLOTS = 4
 IMAGE_SLOT_NAMES = ("image", "image_2", "image_3", "image_4")
 _IMAGE_SLOT_RE = re.compile(r"^image(_[2-4])?$")
 _KIND_RANK = {"t2i": 0, "edit": 1, "img2img": 2}
+_FAST_TAGS = ("-turbo-", "-omni-")
 DEFAULT_LIMITS: dict[str, Any] = {
     "steps": [1, 100],
     "cfg": [0, 20],
@@ -380,14 +381,14 @@ def _load_dir(directory: Path, *, source: str) -> list[Template]:
 def load_templates() -> list[Template]:
     """Shipped templates first (text to image, edit, image to image), then the user's.
 
-    Within a kind the Turbo template leads, then file name order, so ``qwen-image-2.1-turbo-t2i`` is
+    Within a kind the 8-step templates lead (Turbo, then Omni), then file name order, so ``qwen-image-2.1-turbo-t2i`` is
     first: it is the default. A bad file is skipped and logged.
     """
     shipped = sorted(
         _load_dir(SHIPPED_DIR, source = "shipped"),
         key = lambda t: (
             _KIND_RANK.get(t.kind, len(_KIND_RANK)),
-            "-turbo-" not in t.id,
+            next((i for i, tag in enumerate(_FAST_TAGS) if tag in t.id), len(_FAST_TAGS)),
             t.path.name if t.path else t.id,
         ),
     )

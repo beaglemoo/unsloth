@@ -23,9 +23,11 @@ def _user_dir(tmp_path, monkeypatch):
 
 SHIPPED_IDS = [
     "qwen-image-2.1-turbo-t2i",
+    "qwen-image-2.1-omni-t2i",
     "qwen-image-2.1-t2i",
     "qwen-image-2.1-t2i-uncensored",
     "qwen-image-2.1-turbo-edit",
+    "qwen-image-2.1-omni-edit",
     "qwen-image-2.1-edit",
     "qwen-image-2.1-img2img",
 ]
@@ -311,9 +313,43 @@ def test_turbo_edit_template_runs_the_edit_graph_on_the_turbo_model():
     assert resolved["steps"] == 8 and resolved["cfg"] == 1.0
 
 
+@pytest.mark.parametrize(
+    "template_id,plain_id", [("omni-t2i", "t2i"), ("omni-edit", "edit")]
+)
+def test_omni_templates_stack_both_loras_and_fix_the_sampling(template_id, plain_id):
+    template = template_by_id(f"qwen-image-2.1-{template_id}")
+    plain = template_by_id(f"qwen-image-2.1-{plain_id}")
+    g.validate_api_graph(template.graph)
+    loras = template.required_models["loras"]
+    assert {k: v for k, v in template.required_models.items() if k != "loras"} == (
+        plain.required_models
+    )
+    params = {
+        "prompt": "x",
+        "seed": 5,
+        "steps": 40,
+        "cfg": 6,
+        "sampler": "euler",
+        "loras": [{"name": "a.safetensors", "strength": 1}],
+    }
+    if plain_id == "edit":
+        params["images"] = {"image": "in.png"}
+    graph, resolved = g.build_graph(template, params)
+    assert [graph[n]["inputs"]["lora_name"] for n in ("20", "21")] == loras
+    assert graph["20"]["inputs"]["model"] == ["1", 0]
+    assert graph["21"]["inputs"]["model"] == ["20", 0]
+    assert graph["unsloth_lora_0"]["inputs"]["model"] == ["21", 0]
+    assert graph["22"]["inputs"]["model"] == ["unsloth_lora_0", 0]
+    sampler = graph["6"]["inputs"]
+    assert sampler["model"] == ["22", 0] and sampler["seed"] == 5
+    assert (sampler["steps"], sampler["cfg"]) == (8, 1.0)
+    assert (sampler["sampler_name"], sampler["scheduler"]) == ("er_sde", "simple")
+    assert resolved["steps"] == 8 and resolved["sampler"] == "er_sde"
+
+
 def test_turbo_template_is_the_default_and_is_valid():
     shipped_ids = [t.id for t in g.load_templates() if t.source == "shipped"]
-    assert shipped_ids[:2] == [TURBO_ID, "qwen-image-2.1-t2i"]
+    assert shipped_ids[0] == TURBO_ID
     template = turbo()
     assert template.name == "Create a picture (fast)" and template.kind == "t2i"
     g.validate_api_graph(template.graph)
