@@ -2652,6 +2652,7 @@ async def start_training(
 
         # before_spawn hook: runs only after start_training's guards pass.
         attached_engines_loop = asyncio.get_running_loop()
+
         def _free_vram_for_training() -> None:
             _refuse_a_foreign_export()
             # Unload oMLX before training when attached-engine arbitration is enabled.

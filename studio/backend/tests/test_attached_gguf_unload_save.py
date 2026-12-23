@@ -4,6 +4,7 @@
 The server stays up for the whole save, so the model must keep counting as a local resident: oMLX and ComfyUI jobs
 are refused from the first byte of the save until the teardown finished.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -115,6 +116,8 @@ def test_the_model_stays_resident_and_refuses_oMLX_and_ComfyUI_through_the_save_
 
     assert seen["save"]["resident"] is True
     assert seen["save"]["omlx"], "oMLX must be refused while the chat cache is being saved"
-    assert seen["save"]["comfyui"], "a ComfyUI job must be refused while the chat cache is being saved"
+    assert seen["save"][
+        "comfyui"
+    ], "a ComfyUI job must be refused while the chat cache is being saved"
     assert seen["teardown_started"] is True
     assert seen["after"] == {"resident": False, "omlx": None, "comfyui": None}

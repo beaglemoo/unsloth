@@ -41,7 +41,11 @@ class ComfyuiNotRunning(ComfyuiError):
 class ComfyGraphError(ComfyuiError):
     """ComfyUI rejected a graph (HTTP 400); ``node_errors`` is its per-node detail."""
 
-    def __init__(self, message: str, node_errors: Optional[dict] = None):
+    def __init__(
+        self,
+        message: str,
+        node_errors: Optional[dict] = None,
+    ):
         super().__init__(message)
         self.node_errors = node_errors or {}
 
@@ -134,27 +138,41 @@ class ComfyuiClient:
             trust_env = False,
         )
 
-    async def _get_json(self, path: str, timeout: httpx.Timeout = _STATUS_TIMEOUT, **params: Any) -> Any:
+    async def _get_json(
+        self,
+        path: str,
+        timeout: httpx.Timeout = _STATUS_TIMEOUT,
+        **params: Any,
+    ) -> Any:
         try:
             async with self._client(timeout) as client:
                 response = await client.get(path, params = params or None)
                 response.raise_for_status()
                 return response.json()
         except httpx.HTTPStatusError as exc:
-            raise ComfyuiError(f"ComfyUI returned HTTP {exc.response.status_code} for {path}") from exc
+            raise ComfyuiError(
+                f"ComfyUI returned HTTP {exc.response.status_code} for {path}"
+            ) from exc
         except httpx.ConnectError as exc:
             raise ComfyuiNotRunning(f"ComfyUI is unreachable ({type(exc).__name__})") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise ComfyuiError(f"ComfyUI is unreachable ({type(exc).__name__})") from exc
 
-    async def _post(self, path: str, body: dict, timeout: httpx.Timeout = _STATUS_TIMEOUT) -> httpx.Response:
+    async def _post(
+        self,
+        path: str,
+        body: dict,
+        timeout: httpx.Timeout = _STATUS_TIMEOUT,
+    ) -> httpx.Response:
         try:
             async with self._client(timeout) as client:
                 response = await client.post(path, json = body)
                 response.raise_for_status()
                 return response
         except httpx.HTTPStatusError as exc:
-            raise ComfyuiError(f"ComfyUI returned HTTP {exc.response.status_code} for {path}") from exc
+            raise ComfyuiError(
+                f"ComfyUI returned HTTP {exc.response.status_code} for {path}"
+            ) from exc
         except httpx.HTTPError as exc:
             raise ComfyuiError(f"ComfyUI is unreachable ({type(exc).__name__})") from exc
 
@@ -196,7 +214,11 @@ class ComfyuiClient:
             raise ComfyuiError("ComfyUI returned an unexpected model listing")
         return [name for name in body if isinstance(name, str)]
 
-    async def free(self, unload_models: bool = True, free_memory: bool = True) -> None:
+    async def free(
+        self,
+        unload_models: bool = True,
+        free_memory: bool = True,
+    ) -> None:
         await self._post("/free", {"unload_models": unload_models, "free_memory": free_memory})
 
     async def interrupt(self, prompt_id: Optional[str] = None) -> None:
@@ -229,7 +251,11 @@ class ComfyuiClient:
         await self._post("/queue", {"clear": True})
 
     async def submit(
-        self, graph: dict, client_id: str, extra: Optional[dict] = None, prompt_id: Optional[str] = None
+        self,
+        graph: dict,
+        client_id: str,
+        extra: Optional[dict] = None,
+        prompt_id: Optional[str] = None,
     ) -> tuple[str, int]:
         """Queue a graph. ``prompt_id`` (a canonical lowercase UUID) lets the caller name the job up front,
         so it can still cancel it when this call times out after ComfyUI queued the prompt."""
@@ -268,7 +294,14 @@ class ComfyuiClient:
             raise ComfyuiError("ComfyUI returned an unexpected /prompt payload")
         return prompt_id, number if isinstance(number, int) and not isinstance(number, bool) else 0
 
-    async def upload_image(self, filename: str, data: bytes, *, subfolder: str, type: str = "temp") -> dict:
+    async def upload_image(
+        self,
+        filename: str,
+        data: bytes,
+        *,
+        subfolder: str,
+        type: str = "temp",
+    ) -> dict:
         """Store an input image through ``POST /upload/image`` and return ComfyUI's ``{name, subfolder, type}``.
 
         ``overwrite`` is on so ComfyUI never renames the file; a reply that names anything else than what
@@ -303,7 +336,12 @@ class ComfyuiClient:
         entry = body.get(prompt_id) if isinstance(body, dict) else None
         return entry if isinstance(entry, dict) else None
 
-    async def view(self, filename: str, subfolder: str = "", type: str = "output") -> bytes:
+    async def view(
+        self,
+        filename: str,
+        subfolder: str = "",
+        type: str = "output",
+    ) -> bytes:
         try:
             async with self._client(_SUBMIT_TIMEOUT) as client:
                 response = await client.get(
@@ -312,7 +350,9 @@ class ComfyuiClient:
                 response.raise_for_status()
                 return response.content
         except httpx.HTTPStatusError as exc:
-            raise ComfyuiError(f"ComfyUI returned HTTP {exc.response.status_code} for /view") from exc
+            raise ComfyuiError(
+                f"ComfyUI returned HTTP {exc.response.status_code} for /view"
+            ) from exc
         except httpx.HTTPError as exc:
             raise ComfyuiError(f"ComfyUI is unreachable ({exc.__class__.__name__})") from exc
 
@@ -323,8 +363,13 @@ class ComfyuiClient:
             required = body["KSampler"]["input"]["required"]
             samplers, schedulers = required["sampler_name"][0], required["scheduler"][0]
         except (KeyError, IndexError, TypeError):
-            raise ComfyuiError("ComfyUI returned an unexpected /object_info/KSampler payload") from None
-        if not all(isinstance(v, list) and v and all(isinstance(x, str) and x for x in v) for v in (samplers, schedulers)):
+            raise ComfyuiError(
+                "ComfyUI returned an unexpected /object_info/KSampler payload"
+            ) from None
+        if not all(
+            isinstance(v, list) and v and all(isinstance(x, str) and x for x in v)
+            for v in (samplers, schedulers)
+        ):
             raise ComfyuiError("ComfyUI returned an unexpected /object_info/KSampler payload")
         return list(samplers), list(schedulers)
 

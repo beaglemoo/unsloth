@@ -56,7 +56,7 @@ def backoff_seconds(count: int) -> int:
 
 def read_fail_count(engine: str) -> int:
     try:
-        count = json.loads(fail_path(engine).read_text(encoding="utf-8")).get("count", 0)
+        count = json.loads(fail_path(engine).read_text(encoding = "utf-8")).get("count", 0)
     except (OSError, ValueError, AttributeError):
         return 0
     return count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0
@@ -68,12 +68,12 @@ def record_failure(engine: str, reason: str) -> int:
     path = fail_path(engine)
     body = json.dumps({"reason": reason, "ts": round(time.time(), 3), "count": count})
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents = True, exist_ok = True)
         tmp = path.with_name(f".{path.name}.{os.getpid()}")
-        tmp.write_text(body + "\n", encoding="utf-8")
+        tmp.write_text(body + "\n", encoding = "utf-8")
         os.replace(tmp, path)
     except OSError as exc:
-        print(f"engines_launch: could not write {path}: {exc}", file=sys.stderr)
+        print(f"engines_launch: could not write {path}: {exc}", file = sys.stderr)
     return count
 
 
@@ -85,12 +85,15 @@ def clear_failure(engine: str) -> None:
 
 
 def die(msg: str) -> "None":
-    print(f"engines_launch: {msg}", file=sys.stderr)
+    print(f"engines_launch: {msg}", file = sys.stderr)
     if _failing_engine:
         count = record_failure(_failing_engine, msg)
         wait = backoff_seconds(count)
         if os.environ.get("ENGINES_FAIL_NO_SLEEP") != "1":
-            print(f"engines_launch: failure {count}, backing off {wait} s before exiting", file=sys.stderr)
+            print(
+                f"engines_launch: failure {count}, backing off {wait} s before exiting",
+                file = sys.stderr,
+            )
             sys.stderr.flush()
             time.sleep(wait)
     sys.exit(78)
@@ -107,7 +110,9 @@ def port_in_use(port: int, host: str | None = None) -> bool:
     if host and host not in ("0.0.0.0", "::", "[::]", "127.0.0.1", "localhost"):
         targets.append(str(host).strip("[]"))
     for target in targets:
-        for family, kind, proto, _canon, addr in socket.getaddrinfo(target, port, type=socket.SOCK_STREAM):
+        for family, kind, proto, _canon, addr in socket.getaddrinfo(
+            target, port, type = socket.SOCK_STREAM
+        ):
             with socket.socket(family, kind, proto) as probe:
                 probe.settimeout(1.0)
                 if probe.connect_ex(addr) == 0:
@@ -119,18 +124,27 @@ def port_owner(port: int) -> tuple[int, str] | None:
     """(pid, command line) of the process listening on the port, best effort (None when unknown)."""
     try:
         listing = subprocess.run(
-            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fp"], capture_output=True, text=True, timeout=2
+            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fp"],
+            capture_output = True,
+            text = True,
+            timeout = 2,
         ).stdout
-        pid = next(int(line[1:]) for line in listing.splitlines() if line[:1] == "p" and line[1:].isdigit())
+        pid = next(
+            int(line[1:]) for line in listing.splitlines() if line[:1] == "p" and line[1:].isdigit()
+        )
         command = subprocess.run(
-            ["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=2
+            ["ps", "-o", "command=", "-p", str(pid)], capture_output = True, text = True, timeout = 2
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError, StopIteration):
         return None
     return (pid, command) if command else None
 
 
-def require_free_port(port: int, label: str, host: str | None = None) -> None:
+def require_free_port(
+    port: int,
+    label: str,
+    host: str | None = None,
+) -> None:
     # --print only inspects the resolved launch; it routinely runs while the engine is live.
     if not _failing_engine:
         return
@@ -144,7 +158,9 @@ def require_free_port(port: int, label: str, host: str | None = None) -> None:
             die(f"port {port} ({label}) is already in use; another process holds it")
         pid, command = owner
         if "StoryPressRuntime" in command:
-            die(f"port {port} ({label}) is held by StoryPress's ComfyUI (pid {pid}); stop it or change [{label.lower()}] port")
+            die(
+                f"port {port} ({label}) is held by StoryPress's ComfyUI (pid {pid}); stop it or change [{label.lower()}] port"
+            )
         die(f"port {port} ({label}) is held by {command[:200]} (pid {pid})")
 
 
@@ -220,7 +236,12 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 # Flags the launcher sets from validated config keys; extra_args may not repeat them (see
 # reject_owned_flags). ComfyUI: bind address, port, TLS and CORS exposure, data dir (cli_args.py).
 COMFYUI_OWNED_FLAGS = (
-    "--listen", "--port", "--tls-keyfile", "--tls-certfile", "--enable-cors-header", "--base-directory",
+    "--listen",
+    "--port",
+    "--tls-keyfile",
+    "--tls-certfile",
+    "--enable-cors-header",
+    "--base-directory",
 )
 OMLX_OWNED_FLAGS = ("--host", "--port", "--base-path")
 # Folder keys written for every shared model dir; each value is a newline-separated list of
@@ -257,11 +278,13 @@ def write_model_paths(path: Path, dirs: list[str]) -> list[str]:
         for key, subs in MODEL_FOLDERS.items():
             lines.append(f"  {key}: {json.dumps(chr(10).join(subs))}")
         blocks.append("\n".join(lines))
-    body = "# Generated by engines_launch.py at every start from [comfyui] model_dirs. Do not edit.\n"
+    body = (
+        "# Generated by engines_launch.py at every start from [comfyui] model_dirs. Do not edit.\n"
+    )
     body += "\n".join(blocks) + "\n" if blocks else "{}\n"
     tmp = path.with_name(f".{path.name}.{os.getpid()}")
     try:
-        tmp.write_text(body, encoding="utf-8")
+        tmp.write_text(body, encoding = "utf-8")
         os.replace(tmp, path)
     except OSError as exc:
         die(f"could not write {path}: {exc}")
@@ -273,26 +296,41 @@ def comfyui(cfg: dict) -> tuple[list[str], dict[str, str], str | None]:
     python = HOME / "comfyui" / "bin" / "python"
     src = HOME / "comfyui" / "src"
     if not python.exists() or not (src / "main.py").exists():
-        die(f"ComfyUI venv missing: {python} and {src / 'main.py'} (run studio/scripts/build-engines-mac.sh)")
+        die(
+            f"ComfyUI venv missing: {python} and {src / 'main.py'} (run studio/scripts/build-engines-mac.sh)"
+        )
     host = str(section.get("host", "127.0.0.1"))
     if host not in LOOPBACK_HOSTS:
         die(f"[comfyui] host {host!r} is not loopback; ComfyUI has no authentication")
     reject_owned_flags("ComfyUI", section.get("extra_args", []), COMFYUI_OWNED_FLAGS)
     port = int(section.get("port", 8844))
     require_free_port(port, "ComfyUI", host)
-    data_dir = Path(expand(section["data_dir"])) if section.get("data_dir") else HOME / "comfyui-data"
+    data_dir = (
+        Path(expand(section["data_dir"])) if section.get("data_dir") else HOME / "comfyui-data"
+    )
     yaml_path = data_dir / "extra_model_paths.unsloth.yaml"
     if _failing_engine:  # --print never creates or writes anything
         try:
-            data_dir.mkdir(parents=True, exist_ok=True)
+            data_dir.mkdir(parents = True, exist_ok = True)
         except OSError as exc:
             die(f"could not create the ComfyUI data dir {data_dir}: {exc}")
-        for warning in write_model_paths(yaml_path, [str(d) for d in section.get("model_dirs", [])]):
-            print(f"engines_launch: warning: {warning}", file=sys.stderr)
+        for warning in write_model_paths(
+            yaml_path, [str(d) for d in section.get("model_dirs", [])]
+        ):
+            print(f"engines_launch: warning: {warning}", file = sys.stderr)
     argv = [
-        str(python), str(src / "main.py"), "--listen", host, "--port", str(port),
-        "--base-directory", str(data_dir), "--extra-model-paths-config", str(yaml_path),
-        "--disable-auto-launch", *[str(a) for a in section.get("extra_args", [])],
+        str(python),
+        str(src / "main.py"),
+        "--listen",
+        host,
+        "--port",
+        str(port),
+        "--base-directory",
+        str(data_dir),
+        "--extra-model-paths-config",
+        str(yaml_path),
+        "--disable-auto-launch",
+        *[str(a) for a in section.get("extra_args", [])],
     ]
     env = base_env()
     env.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
@@ -301,7 +339,10 @@ def comfyui(cfg: dict) -> tuple[list[str], dict[str, str], str | None]:
     return argv, env, str(src)
 
 
-ENGINES = {"omlx": (omlx, ("OMLX_", "Malloc")), "comfyui": (comfyui, ("PYTORCH_", "COMFY", "Malloc"))}
+ENGINES = {
+    "omlx": (omlx, ("OMLX_", "Malloc")),
+    "comfyui": (comfyui, ("PYTORCH_", "COMFY", "Malloc")),
+}
 
 
 def main(argv: list[str]) -> None:
@@ -316,7 +357,7 @@ def main(argv: list[str]) -> None:
     command, env, cwd = build(cfg)
     if "--print" in argv:
         shown = {k: v for k, v in env.items() if k.startswith(prefixes)}
-        print(json.dumps({"argv": command, "cwd": cwd, "env": shown}, indent=2))
+        print(json.dumps({"argv": command, "cwd": cwd, "env": shown}, indent = 2))
         return
     clear_failure(args[0])
     if cwd:

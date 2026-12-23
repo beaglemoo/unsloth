@@ -92,6 +92,9 @@ def _worker(rank, world, port, out, agree):
         "gloo", rank = rank, world_size = world, timeout = datetime.timedelta(seconds = 60)
     )
     try:
+        # The control uses no collectives. Keep the faster worker from closing
+        # its sockets while its peer is still establishing the process group.
+        dist.barrier()
         trainer, callback = _trainer()
         if agree:
             assert _module().install_jit_checkpoint_agreement(trainer)

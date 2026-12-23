@@ -4,12 +4,17 @@
 
 from __future__ import annotations
 
+import ast
 import re
 
 import pytest
 
 from tests.version_compat._fetch import fetch_text, first_match, has_def, is_bound
-from tests.version_compat._rl_anchors import _reject_aux_loss_opt_in, _rl_py_constant
+from tests.version_compat._rl_anchors import (
+    _reject_aux_loss_opt_in,
+    _rl_py_constant,
+    _rl_py_function,
+)
 
 
 # 0.19.0 is pyproject-excluded (broken) but kept to see which symbols break.
@@ -422,25 +427,32 @@ def test_trl_truncate_with_protected_tokens_optional(tag: str):
 
 # These pin exact source strings rl.py transforms for TRL >= 1.7.0; a restructure silently no-ops.
 def test_trl_grpo_peft_ref_adapter_block_contract(tag: str):
-    """Both anchors must exist or the ref adapter gets created; enable_input_require_grads must survive."""
+    """Disable either upstream spelling of the ref adapter while retaining input gradients."""
     if not _tag_ge(tag, "1.4.0"):
         pytest.skip(
             f"{tag}: pre-1.4.0 uses the `if is_peft_available()...` form (rl.py 0.27 branch)"
         )
     src = fetch_text("huggingface/trl", tag, "trl/trainer/grpo_trainer.py")
     assert src is not None
-    assert "elif is_peft_model(model) and args.beta != 0.0:" in src, (
-        f"{tag}: PEFT ref-adapter `elif` anchor gone; unsloth/models/rl.py "
-        f"peft_pattern re.sub no-ops and TRL's ref adapter init runs under Unsloth"
+    skip = _rl_py_function(
+        "_skip_rl_ref_adapter",
+        "_RL_REF_ADAPTER_HEADER",
+        "_RL_REF_ADAPTER_MULTILINE_HEADER",
+        "_is_rl_ref_adapter_multiline_header",
     )
-    assert "ref_param.data.copy_(param.data)" in src, (
-        f"{tag}: `ref_param.data.copy_(param.data)` end-anchor gone; "
-        f"unsloth/models/rl.py peft_pattern loses its DOTALL end match"
-    )
-    assert "enable_input_require_grads" in src, (
-        f"{tag}: `enable_input_require_grads` block gone from grpo_trainer.py; "
-        f"the tightened PR #6904 regex assumed it follows the ref-adapter block"
-    )
+    assert 'add_adapter("ref"' in src, f"{tag}: TRL no longer adds a ref adapter; re-check rl.py"
+    patched = skip(src)
+    ast.parse(patched)
+    assert (
+        "Unsloth: no frozen ref adapter" in patched
+    ), f"{tag}: rl.py's ref-adapter guard did not find TRL's adapter owner"
+    if "elif is_peft_model(model) and args.beta != 0.0:" in src:
+        assert (
+            "ref_param.data.copy_(param.data)" in src
+        ), f"{tag}: TRL's reference-adapter block changed; re-check rl.py"
+    assert (
+        "enable_input_require_grads" in patched
+    ), f"{tag}: ref-adapter removal swallowed TRL's input-gradient setup"
 
 
 def test_trl_grpo_quantized_model_cast_contract(tag: str):
@@ -451,10 +463,23 @@ def test_trl_grpo_quantized_model_cast_contract(tag: str):
         pytest.skip(f"{tag}: pre-1.7.0 spells the cast differently (is_loaded_in_4bit)")
     src = fetch_text("huggingface/trl", tag, "trl/trainer/grpo_trainer.py")
     assert src is not None
-    assert "if _is_quantized_model:" in src, (
-        f"{tag}: `if _is_quantized_model:` gone; unsloth/models/rl.py cannot "
-        f"neutralize TRL's hardcoded QLoRA bf16 cast and it runs under Unsloth"
-    )
+    patched = re.sub(_rl_py_constant("_TRL_QLORA_CAST_GUARD"), "if False:", src)
+    lines = patched.splitlines()
+    casts = [
+        i for i, line in enumerate(lines) if "param.data = param.data.to(torch.bfloat16)" in line
+    ]
+    assert casts, f"{tag}: TRL's QLoRA adapter cast moved; re-check rl.py"
+    for index in casts:
+        loop = next(i for i in range(index, -1, -1) if lines[i].lstrip().startswith("for "))
+        depth = len(lines[loop]) - len(lines[loop].lstrip())
+        guard = next(
+            line
+            for line in reversed(lines[:loop])
+            if line.lstrip().startswith("if ") and len(line) - len(line.lstrip()) < depth
+        )
+        assert (
+            guard.strip() == "if False:"
+        ), f"{tag}: TRL's QLoRA cast remains guarded by {guard.strip()!r}"
 
 
 def test_trl_grpo_aux_loss_enabled_contract(tag: str):

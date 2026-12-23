@@ -246,7 +246,6 @@ def _busy_server():
 
 def test_unload_409_model_busy_is_a_busy_error_with_a_clear_message():
     from core.inference.attached import AttachedEngineBusy
-
     with pytest.raises(AttachedEngineBusy, match = "busy serving another client; retry shortly"):
         run(_busy_server().client().unload(EMBED_ID))
 
@@ -266,7 +265,6 @@ def test_unload_409_other_type_stays_a_plain_error():
 
 def test_unload_all_surfaces_a_busy_model():
     from core.inference.attached import AttachedEngineBusy
-
     with pytest.raises(AttachedEngineBusy):
         run(_busy_server().client().unload_all())
 
@@ -380,7 +378,13 @@ def _loaded_status(**swift_over):
 
 
 class TtlServer(Server):
-    def __init__(self, *, global_ttl = 600, own_ttl = None, **kwargs):
+    def __init__(
+        self,
+        *,
+        global_ttl = 600,
+        own_ttl = None,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self.global_ttl = global_ttl
         self.own_ttl = own_ttl
@@ -417,9 +421,7 @@ class TtlServer(Server):
 def test_idle_remaining_counts_down_from_last_access():
     import time
 
-    status = run(
-        TtlServer(status = _loaded_status(last_access = time.time() - 100)).client().status()
-    )
+    status = run(TtlServer(status = _loaded_status(last_access = time.time() - 100)).client().status())
     swift = next(m for m in status.models if m.id == SWIFT_DIR)
     assert swift.ttl_s == 600
     assert 495 <= swift.idle_remaining_s <= 500
@@ -444,11 +446,15 @@ def test_profile_row_uses_directory_ttl_and_last_access():
 def test_pinned_unloaded_and_ttl_less_models_have_no_countdown():
     import time
 
-    pinned = run(TtlServer(status = _loaded_status(pinned = True, last_access = time.time())).client().status())
+    pinned = run(
+        TtlServer(status = _loaded_status(pinned = True, last_access = time.time())).client().status()
+    )
     assert next(m for m in pinned.models if m.id == SWIFT_DIR).idle_remaining_s is None
     embed = next(m for m in pinned.models if m.id == EMBED_ID)
     assert embed.idle_remaining_s is None and embed.pinned
-    none = run(TtlServer(global_ttl = None, status = _loaded_status(last_access = time.time())).client().status())
+    none = run(
+        TtlServer(global_ttl = None, status = _loaded_status(last_access = time.time())).client().status()
+    )
     assert next(m for m in none.models if m.id == SWIFT_DIR).idle_remaining_s is None
     cold = run(TtlServer().client().status())
     assert all(m.idle_remaining_s is None for m in cold.models)
@@ -482,13 +488,17 @@ def test_set_context_failure_raises():
 @pytest.mark.parametrize("loaded,loading", [(True, False), (False, True)])
 def test_unload_all_verifies_accepted_drain_and_loading_residency(loaded, loading):
     calls = []
+
     def handler(request):
         calls.append((request.method, request.url.path))
         if request.method == "POST":
             return httpx.Response(202, json = {"status": "draining"})
         if request.url.path == "/v1/models/status":
-            return httpx.Response(200, json = {"models": [_row("m", "/m", loaded = loaded, is_loading = loading)]})
+            return httpx.Response(
+                200, json = {"models": [_row("m", "/m", loaded = loaded, is_loading = loading)]}
+            )
         return httpx.Response(404)
+
     client = OmlxClient("http://mock", transport = httpx.MockTransport(handler))
     with pytest.raises(AttachedEngineError, match = "still loaded or loading"):
         run(client.unload_all(timeout_s = 0))
@@ -499,9 +509,12 @@ def test_unload_all_verifies_accepted_drain_and_loading_residency(loaded, loadin
 def test_unload_all_waits_for_drain_to_complete(monkeypatch):
     reads = 0
     sleeps = []
+
     async def sleep(delay):
         sleeps.append(delay)
+
     monkeypatch.setattr("core.inference.attached.omlx_client.asyncio.sleep", sleep)
+
     def handler(request):
         nonlocal reads
         if request.method == "POST":
@@ -510,6 +523,7 @@ def test_unload_all_waits_for_drain_to_complete(monkeypatch):
             reads += 1
             return httpx.Response(200, json = {"models": [_row("m", "/m", is_loading = reads < 3)]})
         return httpx.Response(404)
+
     client = OmlxClient("http://mock", transport = httpx.MockTransport(handler))
     assert run(client.unload_all()) == ["m"]
     assert sleeps == [0.2]
@@ -519,26 +533,38 @@ def test_native_unload_requires_idle_stats_and_verifies_a_202_drain(monkeypatch)
     monkeypatch.setattr("core.inference.attached.desktop_settings.native_omlx", lambda: True)
     monkeypatch.setattr("core.inference.attached.desktop_settings.external_omlx", lambda: True)
     state = {"released": False}
+
     def handler(request):
         if request.url.path == "/admin/api/stats":
-            return httpx.Response(200, json = {"active_models": {"total_active_requests": 0, "total_waiting_requests": 0}})
+            return httpx.Response(
+                200,
+                json = {"active_models": {"total_active_requests": 0, "total_waiting_requests": 0}},
+            )
         if request.url.path == "/v1/models/status":
-            return httpx.Response(200, json = {"models": [] if state["released"] else [_row("m", "/m", loaded = True)]})
+            return httpx.Response(
+                200, json = {"models": [] if state["released"] else [_row("m", "/m", loaded = True)]}
+            )
         if request.method == "POST":
             state["released"] = True
             return httpx.Response(202, json = {"status": "unloading"})
         return httpx.Response(404)
+
     run(OmlxClient("http://mock", transport = httpx.MockTransport(handler)).unload("m"))
 
 
 def test_native_unload_refuses_nonzero_or_ambiguous_activity(monkeypatch):
     monkeypatch.setattr("core.inference.attached.desktop_settings.native_omlx", lambda: True)
     monkeypatch.setattr("core.inference.attached.desktop_settings.external_omlx", lambda: True)
+
     def handler(request):
         if request.url.path == "/admin/api/stats":
-            return httpx.Response(200, json = {"active_models": {"total_active_requests": 1, "total_waiting_requests": 0}})
+            return httpx.Response(
+                200,
+                json = {"active_models": {"total_active_requests": 1, "total_waiting_requests": 0}},
+            )
         if request.url.path == "/v1/models/status":
             return httpx.Response(200, json = {"models": [_row("m", "/m")]})
         return httpx.Response(500)
+
     with pytest.raises(AttachedEngineBusy):
         run(OmlxClient("http://mock", transport = httpx.MockTransport(handler)).unload("m"))

@@ -4,6 +4,7 @@
 Responses, speech, chat and System One probes are inference: they can make oMLX load a model, so they are admitted
 and held. A ``/models`` listing sends none and stays open.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -198,7 +199,11 @@ def test_a_concurrent_local_admission_sees_the_probe_hold(studio, monkeypatch):
 # --- probe_with_chat types (no model list): the one-token chat is inference too ---------------------------------
 
 
-def chat_probe(provider_type = "perplexity", base_url = OMLX, **fields):
+def chat_probe(
+    provider_type = "perplexity",
+    base_url = OMLX,
+    **fields,
+):
     payload = ProviderTestRequest(
         provider_type = provider_type, base_url = base_url, model_id = "swift", **fields
     )
@@ -223,7 +228,9 @@ def test_a_chat_probe_type_pointed_at_omlx_is_refused_while_studio_trains(studio
     assert arbiter.omlx_holds() == 0
 
 
-def test_a_chat_probe_type_pointed_at_omlx_is_refused_while_a_local_model_is_loaded(studio, monkeypatch):
+def test_a_chat_probe_type_pointed_at_omlx_is_refused_while_a_local_model_is_loaded(
+    studio, monkeypatch
+):
     monkeypatch.setattr(arbiter, "_local_memory_active", lambda: True)
     result = chat_probe()
     assert not result.success
@@ -259,7 +266,9 @@ def test_a_chat_probe_without_a_model_sends_and_holds_nothing(studio):
 def shared(studio, monkeypatch):
     monkeypatch.setattr(providers, "_is_shared_saved_target", lambda payload: True)
     monkeypatch.setattr(providers, "_bind_saved_provider_target", lambda payload: payload)
-    monkeypatch.setattr(providers.providers_db, "get_provider", lambda provider_id: {"models": ["swift"]})
+    monkeypatch.setattr(
+        providers.providers_db, "get_provider", lambda provider_id: {"models": ["swift"]}
+    )
     return studio
 
 

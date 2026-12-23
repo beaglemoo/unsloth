@@ -518,7 +518,7 @@ def test_fast_qwen3_attention_dpo_grpo_match_one_process():
 
 
 _REAL_COMPILED = r"""
-import os, sys
+import inspect, os, sys
 os.environ["UNSLOTH_COMPILE_LOCATION"] = sys.argv[1]
 import unsloth
 from unsloth_zoo.compiler import unsloth_compile_transformers
@@ -527,6 +527,9 @@ import transformers.models.qwen3.modeling_qwen3 as modeling
 from unsloth.utils import ulysses_hybrid as uh
 forward = modeling.Qwen3Attention.forward
 caller = uh._registry_caller(forward)
+# Transformers 4.57 decorates forward with deprecate_kwarg. Inspect the
+# same delegate as _registry_caller while testing the original entrypoint.
+forward = inspect.unwrap(forward)
 # The shape the one-step delegation follow relies on: the class forward only calls the module-level copy.
 assert forward.__module__ == "unsloth_compiled_module_qwen3", forward.__module__
 assert forward.__code__.co_names == ("Qwen3Attention_forward",), forward.__code__.co_names

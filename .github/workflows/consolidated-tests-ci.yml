@@ -58,9 +58,9 @@ on:
   workflow_dispatch:
     inputs:
       unsloth_zoo_ref:
-        description: 'unsloth_zoo git ref to test against (default main)'
+        description: 'Optional Zoo ref override (defaults to the Studio fork pin)'
         required: false
-        default: 'main'
+        default: ''
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
@@ -81,12 +81,21 @@ jobs:
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: studio/fork-pins.toml
+          sparse-checkout-cone-mode: false
       - name: Resolve
         id: resolve
         env:
-          REF: ${{ inputs.unsloth_zoo_ref || 'main' }}
+          REF: ${{ inputs.unsloth_zoo_ref }}
         run: |
           set -euo pipefail
+          if [ -z "$REF" ]; then
+            REF="$(python3 -c 'import tomllib; print(tomllib.load(open("studio/fork-pins.toml", "rb"))["unsloth-zoo"]["commit"])')"
+            [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid Zoo pin"; exit 1; }
+          fi
           if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
             sha="$REF"
           else
@@ -2283,10 +2292,11 @@ jobs:
   llama-cpp-smoke:
     # Built once outside the matrix: the result does not depend on the HF stack version.
     name: llama.cpp build + smoke
+    needs: resolve-zoo-ref
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      UNSLOTH_ZOO_REF: ${{ inputs.unsloth_zoo_ref || 'main' }}
+      UNSLOTH_ZOO_REF: ${{ needs.resolve-zoo-ref.outputs.sha }}
       PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION: python
       PYTHONPATH: ${{ github.workspace }}/studio
       UNSLOTH_COMPILE_DISABLE: '1'
@@ -2329,9 +2339,9 @@ jobs:
           # github.com occasionally 500s on fetch; retry.
           for attempt in 1 2 3; do
             rm -rf "$RUNNER_TEMP/unsloth-zoo"
-            if git clone --depth=1 --branch="$UNSLOTH_ZOO_REF" \
-                https://github.com/unslothai/unsloth-zoo \
-                "$RUNNER_TEMP/unsloth-zoo"; then
+            if git init -q "$RUNNER_TEMP/unsloth-zoo" \
+                && git -C "$RUNNER_TEMP/unsloth-zoo" fetch -q --depth=1 https://github.com/unslothai/unsloth-zoo "$UNSLOTH_ZOO_REF" \
+                && git -C "$RUNNER_TEMP/unsloth-zoo" checkout -q FETCH_HEAD; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then

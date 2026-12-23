@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ipaddress
+import math
 import os
 import threading
 import time
@@ -151,7 +152,7 @@ def _clean_idle_free_s(value: Any) -> int:
         if not value.lstrip("-").isdigit():
             raise ValueError("comfyui_idle_free_s must be a whole number of seconds.")
         value = int(value)
-    if isinstance(value, float) and value.is_integer():
+    if isinstance(value, float) and math.isfinite(value) and value == int(value):
         value = int(value)
     if not isinstance(value, int):
         raise ValueError("comfyui_idle_free_s must be a whole number of seconds.")

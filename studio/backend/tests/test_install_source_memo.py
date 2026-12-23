@@ -42,6 +42,9 @@ def _make_install(root: Path, package_dir: str = "site-packages") -> Path:
 @pytest.fixture
 def install(tmp_path, monkeypatch):
     dist_info = _make_install(tmp_path)
+    # The synthetic PyPI distribution has no fork marker. The real fork's
+    # refusal of fake update banners is exercised in test_fork_updates.py.
+    monkeypatch.setattr(update_status, "is_fork_build", lambda: False)
     monkeypatch.setattr(update_status, "distribution", lambda name: PathDistribution(dist_info))
     update_status.reset_install_source_cache()
     yield dist_info

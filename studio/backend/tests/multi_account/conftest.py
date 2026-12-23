@@ -16,6 +16,7 @@ from .support import make_app
 def isolated_auth(tmp_path, monkeypatch):
     home = tmp_path / "install"
     monkeypatch.setenv("UNSLOTH_STUDIO_HOME", str(home))
+    monkeypatch.setenv("UNSLOTH_COMFYUI_TEMPLATES_DIR", str(home / "comfyui-templates"))
     monkeypatch.setenv("UNSLOTH_STUDIO_DOCUMENTS_HOME", str(tmp_path / "Documents"))
     monkeypatch.delenv("UNSLOTH_STUDIO_PROJECTS_HOME", raising = False)
     monkeypatch.setattr(storage, "DB_PATH", home / "auth" / "auth.db")

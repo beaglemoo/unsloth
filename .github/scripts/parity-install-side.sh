@@ -24,6 +24,9 @@ echo "[parity] commit $(git -C "$TREE" rev-parse HEAD)"
 set -o pipefail
 (
   cd "$TREE" || exit 2
+  if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+    export UNSLOTH_FORK_ALLOW_INSTALL_SH=1
+  fi
   UNSLOTH_STUDIO_HOME="$HOME_DIR" bash install.sh --local --no-torch 2>&1
 ) | tee "$LOG" | while IFS= read -r line || [ -n "$line" ]; do
   printf '[%4ds] %s\n' "$SECONDS" "$line"

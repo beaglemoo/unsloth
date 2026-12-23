@@ -1,0 +1,25 @@
+--- a/comfy_extras/nodes_mesh_postprocess.py
++++ b/comfy_extras/nodes_mesh_postprocess.py
+@@ -2731,4 +2731,6 @@
+         # ComfyUI passes meshes on CPU (QEM much slower there); compute on device, return on original.
+         compute_device = comfy.model_management.get_torch_device()
++        if compute_device.type == "mps":  # int64 scatter_reduce is unavailable on Metal
++            compute_device = torch.device("cpu")
+ 
+         counts = {"in": 0, "out": 0}
+@@ -3178,4 +3180,6 @@
+     def execute(cls, mesh, segmenter, resolution, padding, weld_distance):
+         compute_device = comfy.model_management.get_torch_device()
++        if compute_device.type == "mps":  # int64 scatter_reduce is unavailable on Metal
++            compute_device = torch.device("cpu")
+         _prepare_gpu_mesh_processing(compute_device, _mesh_face_count(mesh) * 14 * 1024)
+         seg_device = compute_device if segmenter == "pec" else torch.device("cpu")
+--- a/comfy_extras/mesh3d/uv_unwrap/pack.py
++++ b/comfy_extras/mesh3d/uv_unwrap/pack.py
+@@ -610,4 +610,6 @@
+         return [], 1, 1
+     device = comfy.model_management.get_torch_device()
++    if device.type == "mps":  # int64 scatter_reduce is unavailable on Metal
++        device = torch.device("cpu")
+     ang = torch.linspace(0.0, math.pi / 2.0, 37, device=device)[:-1]
+     cos_a, sin_a = ang.cos(), ang.sin()

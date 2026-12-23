@@ -21,15 +21,21 @@ from utils.attached_engines_settings import DEFAULT_CONFIG
 from .test_diffusion_routes import client as image_client_fixture  # noqa: F401
 from .test_video_routes import _healthy_diffusers, client as video_client_fixture  # noqa: F401
 
-IMAGE_LOAD = ("/api/inference/images/load", {
-    "model_path": "unsloth/Z-Image-Turbo-GGUF",
-    "gguf_filename": "z-image-turbo-Q4_K_S.gguf",
-    "base_repo": "unsloth/Z-Image-base",
-})
-VIDEO_LOAD = ("/api/inference/video/load", {
-    "model_path": "unsloth/LTX-2.3-GGUF",
-    "gguf_filename": "ltx-2.3-distilled-Q4_K_M.gguf",
-})
+IMAGE_LOAD = (
+    "/api/inference/images/load",
+    {
+        "model_path": "unsloth/Z-Image-Turbo-GGUF",
+        "gguf_filename": "z-image-turbo-Q4_K_S.gguf",
+        "base_repo": "unsloth/Z-Image-base",
+    },
+)
+VIDEO_LOAD = (
+    "/api/inference/video/load",
+    {
+        "model_path": "unsloth/LTX-2.3-GGUF",
+        "gguf_filename": "ltx-2.3-distilled-Q4_K_M.gguf",
+    },
+)
 IMAGE_STATUS = "/api/inference/images/status"
 VIDEO_STATUS = "/api/inference/video/status"
 
@@ -51,8 +57,10 @@ def media(request):
     client = request.getfixturevalue(f"{kind}_client")
     path, body = IMAGE_LOAD if kind == "image" else VIDEO_LOAD
     status = IMAGE_STATUS if kind == "image" else VIDEO_STATUS
-    guard = (inference_routes, "_guard_diffusion_load_against_training") if kind == "image" else (
-        video_routes, "_guard_video_load_against_training"
+    guard = (
+        (inference_routes, "_guard_diffusion_load_against_training")
+        if kind == "image"
+        else (video_routes, "_guard_video_load_against_training")
     )
     return kind, client, path, body, status, guard
 
@@ -72,8 +80,11 @@ def test_a_load_is_admitted_once_as_a_local_load(media, monkeypatch):
 def test_a_refused_admission_is_a_retryable_503_and_loads_nothing(media, monkeypatch):
     _, client, path, body, status, _ = media
     monkeypatch.setattr(
-        arbiter, "free_for_local",
-        AsyncMock(return_value = arbiter.ArbiterResult(skipped = "error", error = "ComfyUI is generating")),
+        arbiter,
+        "free_for_local",
+        AsyncMock(
+            return_value = arbiter.ArbiterResult(skipped = "error", error = "ComfyUI is generating")
+        ),
     )
     response = client.post(path, json = body)
     assert response.status_code == 503
@@ -132,7 +143,11 @@ def world(monkeypatch):
 
     transport = httpx.MockTransport(handler)
     monkeypatch.setattr(arbiter, "OmlxClient", Omlx)
-    monkeypatch.setattr(arbiter, "ComfyuiClient", lambda url, transport_ = None, **kw: ComfyuiClient(url, transport = transport))
+    monkeypatch.setattr(
+        arbiter,
+        "ComfyuiClient",
+        lambda url, transport_ = None, **kw: ComfyuiClient(url, transport = transport),
+    )
     monkeypatch.setattr(arbiter, "_training_active", lambda: False)
     monkeypatch.setattr(arbiter, "_local_memory_active", lambda: False)
     arbiter._notices.clear()
@@ -186,7 +201,9 @@ def spy(monkeypatch):
     arbiter._media_holds.clear()
 
 
-def test_an_admitted_load_holds_oMLX_out_until_the_route_is_done_and_then_lets_go(media, world, spy):
+def test_an_admitted_load_holds_oMLX_out_until_the_route_is_done_and_then_lets_go(
+    media, world, spy
+):
     kind, client, path, body, _, _ = media
     assert client.post(path, json = body).status_code == 200
     assert spy == [f"is loading {'a video' if kind == 'video' else 'an image'} model"]

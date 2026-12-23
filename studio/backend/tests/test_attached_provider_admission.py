@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Every external-provider route to the attached oMLX is arbitrated, once."""
+
 from __future__ import annotations
 
 import asyncio
@@ -54,9 +55,14 @@ def proxy(**fields):
 
 def saved_connection(**fields):
     return {
-        "id": "userconn", "display_name": "My oMLX", "provider_type": "custom",
-        "base_url": "http://127.0.0.1:8843/v1", "is_enabled": True,
-        "api_type": "chat_completions", "reasoning_config": None, **fields,
+        "id": "userconn",
+        "display_name": "My oMLX",
+        "provider_type": "custom",
+        "base_url": "http://127.0.0.1:8843/v1",
+        "is_enabled": True,
+        "api_type": "chat_completions",
+        "reasoning_config": None,
+        **fields,
     }
 
 
@@ -101,7 +107,10 @@ def test_other_destinations_are_not_arbitrated(studio):
     studio["training"] = True
     studio["saved"]["userconn"] = saved_connection(base_url = "http://127.0.0.1:8080/v1")
     assert proxy(provider_id = "userconn").status_code == PASSED
-    assert proxy(provider_type = "custom", provider_base_url = "http://192.168.2.5:8843/v1").status_code == PASSED
+    assert (
+        proxy(provider_type = "custom", provider_base_url = "http://192.168.2.5:8843/v1").status_code
+        == PASSED
+    )
     studio["gate"].assert_not_awaited()
 
 
@@ -171,18 +180,21 @@ def test_external_image_other_destinations_are_not_arbitrated(studio):
     studio["gate"].assert_not_awaited()
 
 
-@pytest.mark.parametrize("provider_type,base_url,expected", [
-    ("omlx", None, True),
-    ("custom", "http://127.0.0.1:8843/v1", True),
-    ("custom", "http://localhost:8843", True),
-    ("custom", "HTTP://LOCALHOST:8843/v1/", True),
-    ("custom", "http://[::1]:8843/v1", True),
-    ("custom", "http://127.0.0.1:8844/v1", False),
-    ("custom", "https://127.0.0.1:8843/v1", False),
-    ("custom", "http://192.168.2.5:8843/v1", False),
-    ("custom", "not a url", False),
-    ("custom", None, False),
-])
+@pytest.mark.parametrize(
+    "provider_type,base_url,expected",
+    [
+        ("omlx", None, True),
+        ("custom", "http://127.0.0.1:8843/v1", True),
+        ("custom", "http://localhost:8843", True),
+        ("custom", "HTTP://LOCALHOST:8843/v1/", True),
+        ("custom", "http://[::1]:8843/v1", True),
+        ("custom", "http://127.0.0.1:8844/v1", False),
+        ("custom", "https://127.0.0.1:8843/v1", False),
+        ("custom", "http://192.168.2.5:8843/v1", False),
+        ("custom", "not a url", False),
+        ("custom", None, False),
+    ],
+)
 def test_destination_match(studio, provider_type, base_url, expected):
     assert arbiter.targets_omlx(provider_type, base_url) is expected
 

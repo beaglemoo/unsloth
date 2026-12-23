@@ -910,7 +910,7 @@ async def _test_custom_provider_connectivity(
     model_id: str,
     api_type: str = "chat_completions",
     base_url: str = "",
-    admit=None,
+    admit = None,
 ) -> ProviderTestResult:
     """Probe a custom OpenAI-compatible endpoint without assuming /chat/completions. TTS-only gateways such as
     Kokoro expose ``/models`` and ``/audio/speech`` but not ``/chat/completions``. Try those first, then fall
@@ -1082,7 +1082,12 @@ async def _test_custom_provider_connectivity(
         )
 
 
-async def _test_by_chat(client, model_id: str, base_url: str, admit = None) -> ProviderTestResult:
+async def _test_by_chat(
+    client,
+    model_id: str,
+    base_url: str,
+    admit = None,
+) -> ProviderTestResult:
     """For providers with no usable model list (Azure deployments, Bedrock, Vertex, Perplexity).
 
     ``admit`` is awaited before the request goes out; it raises when the arbiter refuses (oMLX is the target)."""
@@ -1154,7 +1159,11 @@ async def _test_by_chat(client, model_id: str, base_url: str, admit = None) -> P
     )
 
 
-async def _test_decision_connectivity(client, model_id: str, admit=None) -> ProviderTestResult:
+async def _test_decision_connectivity(
+    client,
+    model_id: str,
+    admit = None,
+) -> ProviderTestResult:
     if not model_id:
         return ProviderTestResult(
             success = False, message = "Connection failed: add a model ID to test with."

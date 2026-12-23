@@ -1,0 +1,59 @@
+--- a/comfy/ldm/trellis2/model.py
++++ b/comfy/ldm/trellis2/model.py
+@@ -1,2 +1,3 @@
++import os
+ import torch
+ import torch.nn.functional as F
+@@ -445,15 +446,33 @@
+             cond = VarLenTensor.from_tensor_list(cond)
+ 
+-        h = self.input_layer(x)
+-        t_emb = self.t_embedder(t, out_dtype=t.dtype)
+-        if self.share_mod:
+-            t_emb = self.adaLN_modulation(t_emb)
+-
+-        for block in self.blocks:
+-            h = block(h, t_emb, cond, transformer_options=transformer_options)
+-
+-        h = h.replace(F.layer_norm(h.feats, h.feats.shape[-1:]))
+-        h = self.out_layer(h)
+-        return h
++        # Opt-in MPS workaround for non-finite Pixal3D latents. A barrier
++        # between whole blocks was insufficient on torch 2.12.1. Restrict
++        # the extra synchronization to the sparse projected forward pass.
++        handles = []
++        try:
++            if (self.image_attn_mode == "proj" and x.feats.device.type == "mps"
++                    and os.environ.get("UNSLOTH_PIXAL_MPS_CHECKS") == "1"):
++                def check(module, inputs, result):
++                    for item in result if isinstance(result, (tuple, list)) else (result,):
++                        value = getattr(item, "feats", item)
++                        if torch.is_tensor(value) and not torch.isfinite(value).all():
++                            raise ValueError(f"Non-finite Pixal3D features in {type(module).__name__}")
++                for module in self.modules():
++                    if module is not self:
++                        handles.append(module.register_forward_hook(check))
++            h = self.input_layer(x)
++            t_emb = self.t_embedder(t, out_dtype=t.dtype)
++            if self.share_mod:
++                t_emb = self.adaLN_modulation(t_emb)
++
++            for block in self.blocks:
++                h = block(h, t_emb, cond, transformer_options=transformer_options)
++
++            h = h.replace(F.layer_norm(h.feats, h.feats.shape[-1:]))
++            h = self.out_layer(h)
++            return h
++        finally:
++            for handle in handles:
++                handle.remove()
+ 
+ class FeedForwardNet(nn.Module):
+@@ -769,4 +788,7 @@
+     B, C, _, _ = feature_map.shape
+     grid = uv_ndc.view(B, -1, 1, 2).to(feature_map.dtype)
++    if feature_map.device.type == "cpu":
++        grid = torch.nan_to_num(grid.float(), nan=-1.0).clamp_(-1, 1).contiguous()
++        return F.grid_sample(feature_map.float().contiguous(), grid, mode="bilinear", padding_mode="border", align_corners=False).squeeze(-1).to(feature_map.dtype)
+     feat = F.grid_sample(feature_map, grid, mode="bilinear", padding_mode="border", align_corners=False)
+     return feat.squeeze(-1)

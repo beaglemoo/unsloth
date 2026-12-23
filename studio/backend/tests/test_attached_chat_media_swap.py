@@ -5,6 +5,7 @@ The image load (``load_diffusion_model_gated``) and the chat reload (``_load_mod
 but chat is out of memory between the two and a resident chat model is what keeps oMLX out. The swap therefore takes a
 media hold before chat is evicted and releases it after chat is back; a refusal changes nothing.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -112,7 +113,9 @@ def test_oMLX_is_refused_for_the_whole_swap_and_admitted_again_after_it(world):
     assert all(error and "image model" in error for _, error in probes), probes
     assert chat.resident and arbiter._media_holds == set()
     world["chat_resident"] = True
-    assert run(arbiter.before_omlx_use()).error  # chat is resident again: refused for the usual reason
+    assert run(
+        arbiter.before_omlx_use()
+    ).error  # chat is resident again: refused for the usual reason
     world["chat_resident"] = False
     assert run(arbiter.before_omlx_use()).error is None
 
@@ -144,13 +147,18 @@ def test_a_refused_admission_leaves_chat_loaded_and_registers_nothing(world, mon
     from fastapi import HTTPException
 
     async def refuse(media_hold = None):
-        raise HTTPException(status_code = 503, detail = "oMLX is serving a request", headers = {"Retry-After": "15"})
+        raise HTTPException(
+            status_code = 503, detail = "oMLX is serving a request", headers = {"Retry-After": "15"}
+        )
 
     import routes.inference as inference
 
     monkeypatch.setattr(inference, "_admit_attached_local_load", refuse)
     trip, chat, media, log, probes = _swap(world)
-    with pytest.raises(swap.SwapUnavailable, match = "shared memory could not be freed for the image model.*oMLX is serving"):
+    with pytest.raises(
+        swap.SwapUnavailable,
+        match = "shared memory could not be freed for the image model.*oMLX is serving",
+    ):
         run(trip.run())
     assert log == [] and chat.resident and arbiter._media_holds == set()
 

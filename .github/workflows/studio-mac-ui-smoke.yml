@@ -1442,6 +1442,8 @@ jobs:
         id: update_first
         if: ${{ !cancelled() && steps.install_unsloth.outcome == 'success' && steps.assert_llama.outcome == 'success' }}
         env:
+          # A non-editable fork install cannot discover the checkout through __file__.
+          STUDIO_LOCAL_REPO: ${{ github.workspace }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Withheld on PR: this step runs checked-out PR code; public GGUF still downloads.
           HF_TOKEN: ${{ github.event_name != 'pull_request' && secrets.HF_TOKEN || '' }}
@@ -1464,6 +1466,8 @@ jobs:
         id: update_second
         if: ${{ !cancelled() && steps.update_first.outcome == 'success' }}
         env:
+          # A non-editable fork install cannot discover the checkout through __file__.
+          STUDIO_LOCAL_REPO: ${{ github.workspace }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Withheld on PR: this step runs checked-out PR code; public GGUF still downloads.
           HF_TOKEN: ${{ github.event_name != 'pull_request' && secrets.HF_TOKEN || '' }}
