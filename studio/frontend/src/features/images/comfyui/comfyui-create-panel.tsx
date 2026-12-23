@@ -50,6 +50,7 @@ import {
   buildGenerateRequest,
   defaultParams,
   editOutputSize,
+  firstUsableTemplate,
   fixedSamplingNote,
   hasSlot,
   keepsInputSize,
@@ -327,7 +328,7 @@ export function ComfyuiCreatePanel({
       else store.setParams(defaultParams(current));
       return;
     }
-    const first = templates[0];
+    const first = firstUsableTemplate(templates) ?? templates[0];
     store.setTemplateId(first.id);
     store.setParams({
       ...defaultParams(first),

@@ -376,6 +376,7 @@ import {
   REFERENCE_RESOLUTION_CHOICES,
   applyRecall,
   editOutputSize,
+  firstUsableTemplate,
   keepsInputSize,
   pickTemplateForInput,
   recallFromImage,
@@ -509,6 +510,17 @@ test("pickTemplateForInput keeps an image template, else prefers editing", () =>
   assert.equal(pickTemplateForInput(null, [t2i, edit])?.id, "qwen-image-2.1-edit");
   assert.equal(pickTemplateForInput(t2i, [t2i]), null);
   assert.equal(pickTemplateForInput(img, [t2i]), img);
+});
+
+test("automatic selection skips a template whose model files are missing", () => {
+  const [t2i, img, edit] = all();
+  const missing = { diffusion_models: ["turbo.safetensors"] };
+  const turbo = { ...t2i, id: "turbo", missingModels: missing };
+  const turboEdit = { ...edit, id: "turbo-edit", missingModels: missing };
+  assert.equal(firstUsableTemplate([turbo, t2i])?.id, t2i.id);
+  assert.equal(firstUsableTemplate([turbo])?.id, "turbo");
+  assert.equal(firstUsableTemplate([]), null);
+  assert.equal(pickTemplateForInput(t2i, [turbo, t2i, turboEdit, edit, img])?.id, edit.id);
 });
 
 test("reconcileParams clamps denoise and snaps the reference resolution", () => {

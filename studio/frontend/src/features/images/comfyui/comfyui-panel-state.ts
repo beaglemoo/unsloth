@@ -472,11 +472,14 @@ export function pickTemplateForInput(
   templates: readonly ComfyTemplate[],
 ): ComfyTemplate | null {
   if (current && current.imageSlots.length > 0) return current;
-  return (
-    templates.find((t) => t.kind === "edit" && t.imageSlots.length > 0) ??
-    templates.find((t) => t.imageSlots.length > 0) ??
-    null
-  );
+  const takesImage = templates.filter((t) => t.imageSlots.length > 0);
+  const edits = takesImage.filter((t) => t.kind === "edit");
+  return firstUsableTemplate(edits.length > 0 ? edits : takesImage);
+}
+
+/** The first template whose model files are all there (or not known to be missing), else the first. */
+export function firstUsableTemplate(templates: readonly ComfyTemplate[]): ComfyTemplate | null {
+  return templates.find((t) => missingModelList(t).length === 0) ?? templates[0] ?? null;
 }
 
 // ---------------------------------------------------------------- recall
