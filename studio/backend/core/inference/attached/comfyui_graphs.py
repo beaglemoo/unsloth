@@ -69,7 +69,7 @@ _IMAGE_PLACEHOLDERS = ("reference_image", "image")
 MAX_IMAGE_SLOTS = 4
 IMAGE_SLOT_NAMES = ("image", "image_2", "image_3", "image_4")
 _IMAGE_SLOT_RE = re.compile(r"^image(_[2-4])?$")
-_KIND_RANK = {"t2i": 0, "img2img": 1, "edit": 2}
+_KIND_RANK = {"t2i": 0, "edit": 1, "img2img": 2}
 DEFAULT_LIMITS: dict[str, Any] = {
     "steps": [1, 100],
     "cfg": [0, 20],
@@ -378,13 +378,18 @@ def _load_dir(directory: Path, *, source: str) -> list[Template]:
 
 
 def load_templates() -> list[Template]:
-    """Shipped templates first (text to image, image to image, edit; then by file name), then the user's.
+    """Shipped templates first (text to image, edit, image to image), then the user's.
 
-    A bad file is skipped and logged. ``qwen-image-2.1-t2i`` stays first: it is the default.
+    Within a kind the Turbo template leads, then file name order, so ``qwen-image-2.1-turbo-t2i`` is
+    first: it is the default. A bad file is skipped and logged.
     """
     shipped = sorted(
         _load_dir(SHIPPED_DIR, source = "shipped"),
-        key = lambda t: (_KIND_RANK.get(t.kind, len(_KIND_RANK)), t.path.name if t.path else t.id),
+        key = lambda t: (
+            _KIND_RANK.get(t.kind, len(_KIND_RANK)),
+            "-turbo-" not in t.id,
+            t.path.name if t.path else t.id,
+        ),
     )
     return shipped + _load_dir(user_templates_dir(), source = "user")
 

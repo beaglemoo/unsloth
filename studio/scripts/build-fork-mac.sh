@@ -241,7 +241,7 @@ build_fork_wheel() {
   grep -q 'studio/fork-pins.toml' <<<"$listing" \
     || die "$WHEEL does not contain studio/fork-pins.toml"
   local template
-  for template in qwen-image-2.1-t2i qwen-image-2.1-img2img qwen-image-2.1-edit; do
+  for template in qwen-image-2.1-t2i qwen-image-2.1-img2img qwen-image-2.1-edit qwen-image-2.1-turbo-t2i qwen-image-2.1-turbo-edit; do
     grep -q "studio/backend/core/inference/attached/comfyui_templates/$template.json" <<<"$listing" \
       || die "$WHEEL does not contain the shipped ComfyUI template $template.json"
   done

@@ -22,11 +22,12 @@ def _user_dir(tmp_path, monkeypatch):
 
 
 SHIPPED_IDS = [
-    "qwen-image-2.1-t2i",
     "qwen-image-2.1-turbo-t2i",
+    "qwen-image-2.1-t2i",
     "qwen-image-2.1-t2i-uncensored",
-    "qwen-image-2.1-img2img",
+    "qwen-image-2.1-turbo-edit",
     "qwen-image-2.1-edit",
+    "qwen-image-2.1-img2img",
 ]
 T2I_SLOT_NAMES = set(g.SLOT_NAMES) - {"denoise", "reference_resolution"}
 UNCENSORED_LORA = "qwen-image-2.1-uncensored-lora.safetensors"
@@ -235,7 +236,7 @@ def test_uncensored_template_is_listed_after_the_standard_one_and_is_valid():
     shipped_ids = [t.id for t in g.load_templates() if t.source == "shipped"]
     assert shipped_ids == SHIPPED_IDS
     template = uncensored()
-    assert template.name == "Qwen-Image 2.1 (uncensored)" and template.source == "shipped"
+    assert template.name == "Create a picture (uncensored, slower)" and template.source == "shipped"
     g.validate_api_graph(template.graph)
     assert set(template.slots) == T2I_SLOT_NAMES
     assert template.summary()["supports_lora"] is True
@@ -282,13 +283,39 @@ def turbo() -> g.Template:
     return template_by_id(TURBO_ID)
 
 
-def test_turbo_template_is_listed_after_the_default_and_is_valid():
-    shipped_ids = [t.id for t in g.load_templates() if t.source == "shipped"]
-    assert shipped_ids[:2] == ["qwen-image-2.1-t2i", TURBO_ID]
-    template = turbo()
-    assert (
-        template.name == "Qwen-Image 2.1 Turbo (text to image, 8 steps)" and template.kind == "t2i"
+def test_turbo_edit_template_runs_the_edit_graph_on_the_turbo_model():
+    template, edit = template_by_id("qwen-image-2.1-turbo-edit"), template_by_id("qwen-image-2.1-edit")
+    g.validate_api_graph(template.graph)
+    assert template.name == "Edit a picture (fast)" and template.kind == "edit"
+    assert set(template.slots) == {"prompt", "seed", "reference_resolution"}
+    assert template.required_models == turbo().required_models
+    params = {
+        "prompt": "make it red",
+        "seed": 7,
+        "steps": 30,
+        "images": {"image": "in.png"},
+        "loras": [{"name": "a.safetensors", "strength": 1}],
+    }
+    graph, resolved = g.build_graph(template, params)
+    standard, _ = g.build_graph(edit, params)
+    assert graph["5"] == standard["5"] and graph["4"] == standard["4"]
+    assert graph["5"]["inputs"]["resolution"] == 992
+    sampler = graph["10"]["inputs"]
+    assert sampler["noise_seed"] == 7 and sampler["model"] == ["unsloth_lora_0", 0]
+    assert (sampler["positive"], sampler["negative"], sampler["latent_image"]) == (
+        ["5", 0],
+        ["5", 1],
+        ["5", 2],
     )
+    assert graph["9"] == turbo().graph["9"]
+    assert resolved["steps"] == 8 and resolved["cfg"] == 1.0
+
+
+def test_turbo_template_is_the_default_and_is_valid():
+    shipped_ids = [t.id for t in g.load_templates() if t.source == "shipped"]
+    assert shipped_ids[:2] == [TURBO_ID, "qwen-image-2.1-t2i"]
+    template = turbo()
+    assert template.name == "Create a picture (fast)" and template.kind == "t2i"
     g.validate_api_graph(template.graph)
     assert set(template.slots) == {"prompt", "seed", "width", "height", "batch_size"}
     assert template.summary()["supports_lora"] is True
@@ -432,7 +459,7 @@ def test_shipped_image_templates_are_valid_and_ordered():
         "scheduler",
         "reference_resolution",
     }
-    assert img2img.defaults["denoise"] == 0.8 and edit.defaults["reference_resolution"] == 1024
+    assert img2img.defaults["denoise"] == 0.8 and edit.defaults["reference_resolution"] == 992
     assert shipped().summary()["image_slots"] == [] and shipped().image_slots == {}
 
 
@@ -475,7 +502,7 @@ def test_img2img_denoise_is_clamped_and_rounded(asked, expected):
 
 @pytest.mark.parametrize(
     "asked,expected",
-    [(1000, 992), (99999, 1536), (2048, 1536), (10, 256), (768, 768), (None, 1024)],
+    [(1000, 992), (99999, 1536), (2048, 1536), (10, 256), (768, 768), (None, 992)],
 )
 def test_edit_reference_resolution_snaps_and_clamps(asked, expected):
     params = {"prompt": "x", "seed": 1, "images": {"image": "a.png"}}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "qwen-image-2.1-turbo-t2i",
-  "name": "Qwen-Image 2.1 Turbo (text to image, 8 steps)",
+  "name": "Create a picture (fast)",
   "kind": "t2i",
   "graph": {
     "1": {

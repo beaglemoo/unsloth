@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "qwen-image-2.1-img2img",
-  "name": "Qwen-Image 2.1 (image to image)",
+  "name": "Make a variation of a picture",
   "kind": "img2img",
   "graph": {
     "1": {
