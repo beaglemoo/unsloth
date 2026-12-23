@@ -608,7 +608,7 @@ export function ComfyuiCreatePanel({
       <>
         <PanelField
           label="What to make"
-          hint="Fast uses Qwen-Image 2.1 Turbo (8 steps). Standard uses the full model (25 steps) and takes about twice as long. Imported ComfyUI graphs are listed here too."
+          hint="Fast uses 8 steps (Qwen-Image 2.1 Turbo, or Omni when uncensored). Standard uses the full model (25 steps) and takes about twice as long. Imported ComfyUI graphs are listed here too."
         >
           <div className="flex items-center gap-2">
             <Select value={template.id} onValueChange={selectTemplate} disabled={running}>

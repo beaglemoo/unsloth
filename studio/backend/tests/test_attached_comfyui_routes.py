@@ -531,7 +531,9 @@ def test_templates_list_shipped_with_missing_models(client, world):
     world.fake.models["diffusion_models"].append("qwen_image_2.1_turbo_bf16.safetensors")
     body = client.get(url("/templates")).json()
     assert body["comfyui_reachable"] is True
-    turbo, template, uncensored, turbo_edit, edit, img2img = body["templates"]
+    turbo, omni, template, uncensored, turbo_edit, omni_edit, edit, img2img = body["templates"]
+    assert (omni["id"], omni_edit["id"]) == ("qwen-image-2.1-omni-t2i", "qwen-image-2.1-omni-edit")
+    assert len(omni["missing_models"]["loras"]) == 2
     assert (img2img["id"], img2img["kind"]) == ("qwen-image-2.1-img2img", "img2img")
     assert (edit["id"], edit["kind"]) == ("qwen-image-2.1-edit", "edit")
     assert (turbo_edit["id"], turbo_edit["kind"]) == ("qwen-image-2.1-turbo-edit", "edit")
@@ -577,9 +579,11 @@ def test_import_list_and_delete_a_user_graph(client, world):
     ids = [t["id"] for t in client.get(url("/templates")).json()["templates"]]
     assert ids == [
         "qwen-image-2.1-turbo-t2i",
+        "qwen-image-2.1-omni-t2i",
         TEMPLATE,
         "qwen-image-2.1-t2i-uncensored",
         "qwen-image-2.1-turbo-edit",
+        "qwen-image-2.1-omni-edit",
         "qwen-image-2.1-edit",
         "qwen-image-2.1-img2img",
         "user:my-sd",
@@ -801,7 +805,7 @@ def test_generate_image_errors_are_params_errors_before_admission(client, world)
 
 def test_templates_list_the_image_templates_with_kinds_and_slots(client, world):
     listed = {t["id"]: t for t in client.get(url("/templates")).json()["templates"]}
-    assert [t["kind"] for t in listed.values()] == ["t2i", "t2i", "t2i", "edit", "edit", "img2img"]
+    assert [t["kind"] for t in listed.values()] == ["t2i"] * 4 + ["edit"] * 3 + ["img2img"]
     img2img, edit, t2i = listed[IMG2IMG], listed[EDIT], listed[TEMPLATE]
     assert (
         img2img["image_slots"]

@@ -1616,7 +1616,7 @@ def test_wheel_gate_requires_the_fork_modules(tmp_path):
     assert result.returncode != 0 and "qwen-image-2.1-turbo-t2i.json" in result.stderr
     good = builder.replace(
         'z.writestr("unsloth/x.py", "")',
-        f"{with_pins}; {templates('t2i', 'img2img', 'edit', 'turbo-t2i', 'turbo-edit')}",
+        f"{with_pins}; {templates('t2i', 'img2img', 'edit', 'turbo-t2i', 'turbo-edit', 'omni-t2i', 'omni-edit')}",
     )
     result = fork_fn(tmp_path, f'DRY=0; {good} build_fork_wheel; echo "wheel=$WHEEL"')
     assert result.returncode == 0, result.stderr
