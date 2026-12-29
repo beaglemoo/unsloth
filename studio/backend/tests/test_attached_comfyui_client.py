@@ -30,7 +30,11 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def _item(number, prompt_id, extra = None):
+def _item(
+    number,
+    prompt_id,
+    extra = None,
+):
     return [number, prompt_id, {"1": {}}, extra if extra is not None else {}, ["9"]]
 
 
@@ -52,7 +56,11 @@ def test_queue_parses_ids_markers_and_numbers():
 
 
 def test_empty_queue_is_idle():
-    queue = run(_client(lambda r: httpx.Response(200, json = {"queue_running": [], "queue_pending": []})).queue())
+    queue = run(
+        _client(
+            lambda r: httpx.Response(200, json = {"queue_running": [], "queue_pending": []})
+        ).queue()
+    )
     assert queue.reachable and not queue.busy
 
 
@@ -101,7 +109,9 @@ def test_connection_refused_is_confirmed_not_running():
     assert queue.state == "down"
 
 
-@pytest.mark.parametrize("failure", ["timeout", "connect-timeout", "protocol", "http", "http500", "json"])
+@pytest.mark.parametrize(
+    "failure", ["timeout", "connect-timeout", "protocol", "http", "http500", "json"]
+)
 def test_a_server_that_may_be_running_but_gave_no_queue_is_uncertain_and_busy(failure):
     queue = run(_client(_faulty(failure)).queue())
     assert not queue.reachable and queue.uncertain and queue.busy
@@ -109,8 +119,16 @@ def test_a_server_that_may_be_running_but_gave_no_queue_is_uncertain_and_busy(fa
 
 
 def test_queue_states():
-    idle = run(_client(lambda r: httpx.Response(200, json = {"queue_running": [], "queue_pending": []})).queue())
-    busy = run(_client(lambda r: httpx.Response(200, json = {"queue_running": [[1, "a"]], "queue_pending": []})).queue())
+    idle = run(
+        _client(
+            lambda r: httpx.Response(200, json = {"queue_running": [], "queue_pending": []})
+        ).queue()
+    )
+    busy = run(
+        _client(
+            lambda r: httpx.Response(200, json = {"queue_running": [[1, "a"]], "queue_pending": []})
+        ).queue()
+    )
     assert (idle.state, busy.state) == ("idle", "busy")
     assert run(_client(lambda r: httpx.Response(200, json = [])).queue()).state == "unknown"
 
@@ -127,7 +145,10 @@ def test_system_stats_and_version():
     assert run(client.version()) == "0.43.0"
 
 
-@pytest.mark.parametrize("response", [httpx.Response(500), httpx.Response(200, json = [1]), httpx.Response(200, content = b"x")])
+@pytest.mark.parametrize(
+    "response",
+    [httpx.Response(500), httpx.Response(200, json = [1]), httpx.Response(200, content = b"x")],
+)
 def test_system_stats_degrades_to_none(response):
     client = _client(lambda r: response)
     assert run(client.system_stats()) is None
@@ -212,7 +233,11 @@ def test_submit_success_sends_graph_client_id_and_extra():
     def handler(request):
         assert request.url.path == "/prompt" and request.extensions["timeout"]["read"] == 30
         body = json.loads(request.content)
-        assert body == {"prompt": {"1": {"class_type": "X"}}, "client_id": "cid", "extra_data": {"unsloth": {"template": "t"}}}
+        assert body == {
+            "prompt": {"1": {"class_type": "X"}},
+            "client_id": "cid",
+            "extra_data": {"unsloth": {"template": "t"}},
+        }
         return httpx.Response(200, json = {"prompt_id": "pid", "number": 7, "node_errors": {}})
 
     graph = {"1": {"class_type": "X"}}
@@ -229,7 +254,10 @@ def test_submit_without_extra_omits_extra_data():
 
 def test_submit_400_raises_graph_error_with_node_errors():
     body = {
-        "error": {"type": "prompt_outputs_failed_validation", "message": "Prompt outputs failed validation"},
+        "error": {
+            "type": "prompt_outputs_failed_validation",
+            "message": "Prompt outputs failed validation",
+        },
         "node_errors": {"6": {"errors": [{"type": "value_not_in_list"}]}},
     }
     with pytest.raises(ComfyGraphError) as caught:
@@ -239,7 +267,9 @@ def test_submit_400_raises_graph_error_with_node_errors():
     assert isinstance(caught.value, ComfyuiError)
 
 
-@pytest.mark.parametrize("response", [httpx.Response(400, content = b"junk"), httpx.Response(400, json = {"error": "plain"})])
+@pytest.mark.parametrize(
+    "response", [httpx.Response(400, content = b"junk"), httpx.Response(400, json = {"error": "plain"})]
+)
 def test_submit_400_with_odd_bodies_still_raises_graph_error(response):
     with pytest.raises(ComfyGraphError) as caught:
         run(_client(lambda r: response).submit({}, "cid"))
@@ -302,7 +332,9 @@ def test_view_transport_error_is_a_comfyui_error():
 
 
 def test_object_info():
-    assert run(_client(lambda r: httpx.Response(200, json = {"KSampler": {}})).object_info()) == {"KSampler": {}}
+    assert run(_client(lambda r: httpx.Response(200, json = {"KSampler": {}})).object_info()) == {
+        "KSampler": {}
+    }
     with pytest.raises(ComfyuiError, match = "unexpected"):
         run(_client(lambda r: httpx.Response(200, json = [])).object_info())
 
@@ -310,7 +342,11 @@ def test_object_info():
 def test_client_ignores_environment_proxies(monkeypatch):
     monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:9")
     monkeypatch.setenv("ALL_PROXY", "http://proxy.invalid:9")
-    assert run(_client(lambda r: httpx.Response(200, json = {"queue_running": [], "queue_pending": []})).queue()).reachable
+    assert run(
+        _client(
+            lambda r: httpx.Response(200, json = {"queue_running": [], "queue_pending": []})
+        ).queue()
+    ).reachable
 
 
 def test_cancel_job_is_the_targeted_atomic_endpoint():
@@ -322,13 +358,20 @@ def test_cancel_job_is_the_targeted_atomic_endpoint():
 
     assert run(_client(handler).cancel_job("abc")) is True
     assert seen == [("POST", "/api/jobs/abc/cancel")]
-    assert run(_client(lambda r: httpx.Response(200, json = {"cancelled": False})).cancel_job("abc")) is False
+    assert (
+        run(_client(lambda r: httpx.Response(200, json = {"cancelled": False})).cancel_job("abc"))
+        is False
+    )
 
 
 def test_cancel_job_without_the_endpoint_is_none_and_other_failures_raise():
     assert run(_client(lambda r: httpx.Response(404)).cancel_job("abc")) is None
-    for response in (httpx.Response(500), httpx.Response(200, content = b"<html>"),
-                     httpx.Response(200, json = {"cancelled": "yes"}), httpx.Response(200, json = [])):
+    for response in (
+        httpx.Response(500),
+        httpx.Response(200, content = b"<html>"),
+        httpx.Response(200, json = {"cancelled": "yes"}),
+        httpx.Response(200, json = []),
+    ):
         with pytest.raises(ComfyuiError):
             run(_client(lambda r, response = response: response).cancel_job("abc"))
 
@@ -344,7 +387,11 @@ def _multipart_fields(request) -> dict:
         head, _, body = part.strip(b"\r\n").partition(b"\r\n\r\n")
         disposition = head.decode().split("\r\n")[0]
         name = disposition.split('name="')[1].split('"')[0]
-        filename = disposition.split('filename="')[1].split('"')[0] if 'filename="' in disposition else None
+        filename = (
+            disposition.split('filename="')[1].split('"')[0]
+            if 'filename="' in disposition
+            else None
+        )
         fields[name] = (filename, body)
     return fields
 
@@ -356,9 +403,13 @@ def test_upload_image_sends_the_file_type_subfolder_and_overwrite():
         assert request.method == "POST" and request.url.path == "/upload/image"
         assert request.extensions["timeout"]["read"] == 30
         seen.update(_multipart_fields(request))
-        return httpx.Response(200, json = {"name": "a-image.png", "subfolder": "unsloth-inputs", "type": "temp"})
+        return httpx.Response(
+            200, json = {"name": "a-image.png", "subfolder": "unsloth-inputs", "type": "temp"}
+        )
 
-    reply = run(_client(handler).upload_image("a-image.png", b"\x89PNGdata", subfolder = "unsloth-inputs"))
+    reply = run(
+        _client(handler).upload_image("a-image.png", b"\x89PNGdata", subfolder = "unsloth-inputs")
+    )
     assert reply == {"name": "a-image.png", "subfolder": "unsloth-inputs", "type": "temp"}
     assert seen["image"] == ("a-image.png", b"\x89PNGdata")
     assert seen["type"] == (None, b"temp") and seen["subfolder"] == (None, b"unsloth-inputs")
@@ -372,21 +423,35 @@ def test_upload_image_sends_the_file_type_subfolder_and_overwrite():
         httpx.Response(500),
         httpx.Response(200, text = "not json"),
         httpx.Response(200, json = ["a-image.png"]),
-        httpx.Response(200, json = {"name": "renamed.png", "subfolder": "unsloth-inputs", "type": "temp"}),
+        httpx.Response(
+            200, json = {"name": "renamed.png", "subfolder": "unsloth-inputs", "type": "temp"}
+        ),
         httpx.Response(200, json = {"name": "a-image.png", "subfolder": "other", "type": "temp"}),
-        httpx.Response(200, json = {"name": "a-image.png", "subfolder": "unsloth-inputs", "type": "input"}),
+        httpx.Response(
+            200, json = {"name": "a-image.png", "subfolder": "unsloth-inputs", "type": "input"}
+        ),
         httpx.Response(200, json = {}),
     ],
 )
 def test_upload_image_refuses_errors_and_unexpected_replies(response):
     with pytest.raises(ComfyuiError):
-        run(_client(lambda request: response).upload_image("a-image.png", b"x", subfolder = "unsloth-inputs"))
+        run(
+            _client(lambda request: response).upload_image(
+                "a-image.png", b"x", subfolder = "unsloth-inputs"
+            )
+        )
 
 
 def test_upload_image_names_the_unexpected_name():
-    reply = httpx.Response(200, json = {"name": "x.png", "subfolder": "unsloth-inputs", "type": "temp"})
+    reply = httpx.Response(
+        200, json = {"name": "x.png", "subfolder": "unsloth-inputs", "type": "temp"}
+    )
     with pytest.raises(ComfyuiError, match = "unexpected name"):
-        run(_client(lambda request: reply).upload_image("a-image.png", b"x", subfolder = "unsloth-inputs"))
+        run(
+            _client(lambda request: reply).upload_image(
+                "a-image.png", b"x", subfolder = "unsloth-inputs"
+            )
+        )
 
 
 def test_upload_image_transport_error_is_a_comfyui_error():

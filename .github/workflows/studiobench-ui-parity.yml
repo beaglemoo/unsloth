@@ -34,6 +34,7 @@ on:
       - 'studio/backend/storage/studio_db.py'
       # Creates the provider rows `model_change` clicks in the picker overlay.
       - 'studio/backend/routes/providers.py'
+      - 'studio/backend/core/inference/attached/arbiter.py'
       # The route's models, info helpers and storage: one surface across three files.
       - 'studio/backend/models/providers.py'
       - 'studio/backend/core/inference/providers.py'
@@ -300,12 +301,15 @@ jobs:
 
       # --reps 2 is load-bearing: derive_unstable needs 2 observations, else scoring silently falls
       # back to declared list; --windowed-arm on both sides (threads mount only near rows).
+      # Keep the 100K windowed workload. Add a short thread so structural
+      # comparison also sees fully mounted actions besides select-all copy,
+      # which can vary even between two runs of the same build.
       - name: Drive both sides through one session
-        timeout-minutes: 9
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           python -m tests.studio.studiobench \
-            --tier fast --rungs 100K --reps 2 \
+            --tier fast --rungs 1K,100K --reps 2 \
             --attach "http://127.0.0.1:${PORT_A}" \
             --attach-b "http://127.0.0.1:${PORT_B}" \
             --branch "${{ steps.refs.outputs.merge_base }}" \

@@ -4419,7 +4419,9 @@ def _fork_marker() -> Optional[types.ModuleType]:
 
 
 def _fork_update_refusal(marker: types.ModuleType) -> str:
-    hint = getattr(marker, "UPDATE_SCRIPT_HINT", "~/Homelab/unsloth/unsloth/studio/scripts/update-fork.sh")
+    hint = getattr(
+        marker, "UPDATE_SCRIPT_HINT", "~/Homelab/unsloth/unsloth/studio/scripts/update-fork.sh"
+    )
     return f"This is the beaglemoo fork. Update with `{hint}`."
 
 

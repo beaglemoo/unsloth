@@ -58,15 +58,35 @@ if [ "$#" -gt 0 ]; then
     done
 fi
 
+# Never inherit a background PID from the caller, including on early refusal.
+_FRONTEND_BG_PID=""
+setup_fail() {
+    local exit_code=$1
+    shift
+    [ "$exit_code" -ne 0 ] || exit_code=1
+    local message
+    message=$(printf '%s' "$*" | tr '\r\n' '  ')
+    # Mirrors setup.ps1 (update.rs promotes this line). Test each variable separately: one
+    # joined subject lets a comma alias the other arm.
+    local tauri_marker=0
+    case "${UNSLOTH_TAURI_MODE:-0}" in 1|true) tauri_marker=1 ;; esac
+    case "${UNSLOTH_TAURI_UPDATE:-0}" in 1|true) tauri_marker=1 ;; esac
+    if [ "$tauri_marker" -eq 1 ]; then printf '[TAURI:ERROR] %s\n' "$message"; fi
+    # A rerun right after this must not find the old build still writing (#8818).
+    [ -z "${_FRONTEND_BG_PID:-}" ] || _frontend_bg_cancel
+    exit "$exit_code"
+}
+
 # ── beaglemoo fork guard ──
 # Without --local this script installs `unsloth` from PyPI and unsloth-zoo from upstream main, which
 # would replace the fork. The fork updates through `unsloth studio update --local` (run by
 # update-fork.sh and build-fork-mac.sh), which exports STUDIO_LOCAL_INSTALL=1.
 # UNSLOTH_FORK_ALLOW_INSTALL_SH=1 is for the repo's own installer tests; never set it on the live machine.
 if [ "${STUDIO_LOCAL_INSTALL:-0}" != "1" ] && [ "${UNSLOTH_FORK_ALLOW_INSTALL_SH:-}" != "1" ]; then
-    echo "setup.sh without --local is disabled in the beaglemoo fork (it would install upstream Unsloth)." >&2
+    _fork_reason="setup.sh without --local is disabled in the beaglemoo fork (it would install upstream Unsloth)."
+    echo "$_fork_reason" >&2
     echo "Update with: ~/Homelab/unsloth/unsloth/studio/scripts/update-fork.sh" >&2
-    exit 1
+    setup_fail 1 "$_fork_reason"
 fi
 
 # ── Maintainer-editable defaults ──────────────────────────────────────────
@@ -96,23 +116,6 @@ fi
 # Usage: step <label> <message> [color]; substep <message> [color]
 step()    { printf "  ${C_DIM}%-15.15s${C_RST}${3:-$C_OK}%s${C_RST}\n" "$1" "$2"; }
 substep() { printf "  %-15s${2:-$C_DIM}%s${C_RST}\n" "" "$1"; }
-
-setup_fail() {
-    local exit_code=$1
-    shift
-    [ "$exit_code" -ne 0 ] || exit_code=1
-    local message
-    message=$(printf '%s' "$*" | tr '\r\n' '  ')
-    # Mirrors setup.ps1 (update.rs promotes this line). Test each variable separately: one
-    # joined subject lets a comma alias the other arm.
-    local tauri_marker=0
-    case "${UNSLOTH_TAURI_MODE:-0}" in 1|true) tauri_marker=1 ;; esac
-    case "${UNSLOTH_TAURI_UPDATE:-0}" in 1|true) tauri_marker=1 ;; esac
-    if [ "$tauri_marker" -eq 1 ]; then printf '[TAURI:ERROR] %s\n' "$message"; fi
-    # A rerun right after this must not find the old build still writing (#8818).
-    [ -z "${_FRONTEND_BG_PID:-}" ] || _frontend_bg_cancel
-    exit "$exit_code"
-}
 
 # ── Helper: can the controlling terminal actually be opened for reading? ──
 # `test -r` passes in containers where open() fails with ENXIO; probe with a real open.
@@ -158,7 +161,6 @@ _remove_agent_instruction_files() {
 }
 
 # Frontend build overlapped with the Python and llama.cpp steps (#8818).
-_FRONTEND_BG_PID=""
 _FRONTEND_BG_LOG=""
 # Build state, not a source input, so the CI dist cache key rightly leaves it out.
 _FRONTEND_BUILD_MARK="$SCRIPT_DIR/frontend/.unsloth-build.local"

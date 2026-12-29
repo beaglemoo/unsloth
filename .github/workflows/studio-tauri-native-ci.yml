@@ -17,6 +17,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'studio/src-tauri/**'
+      - 'studio/scripts/engines/engines.default.toml'
       # Tauri spawns `unsloth studio`; the Rust tests read unsloth_cli/_system_dir_guard.py.
       - 'unsloth_cli/**'
       - '.github/workflows/studio-tauri-native-ci.yml'
@@ -53,6 +54,7 @@ on:
     # Same list as the PR filter, to spare the account-wide macOS slots.
     paths:
       - 'studio/src-tauri/**'
+      - 'studio/scripts/engines/engines.default.toml'
       # Tauri spawns `unsloth studio`; the Rust tests read unsloth_cli/_system_dir_guard.py.
       - 'unsloth_cli/**'
       - '.github/workflows/studio-tauri-native-ci.yml'

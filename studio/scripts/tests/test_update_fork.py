@@ -22,7 +22,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "update-fork.sh"
 BRANCH = "feat/native-omlx-client"
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason = "bash script")
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -37,21 +37,33 @@ GIT_ENV = {
 }
 
 
-def git(cwd, *args, check=True):
+def git(
+    cwd,
+    *args,
+    check = True,
+):
     env = {**os.environ, **GIT_ENV}
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, env=env, check=check
+        ["git", "-C", str(cwd), *args], capture_output = True, text = True, env = env, check = check
     )
 
 
-def commit(cwd, name, text="x"):
+def commit(
+    cwd,
+    name,
+    text = "x",
+):
     (Path(cwd) / name).write_text(text)
     git(cwd, "add", name)
     git(cwd, "commit", "-q", "-m", f"add {name}")
     return git(cwd, "rev-parse", "HEAD").stdout.strip()
 
 
-def fake_script(path: Path, log: Path, exit_code=0):
+def fake_script(
+    path: Path,
+    log: Path,
+    exit_code = 0,
+):
     path.write_text(f'#!/bin/sh\necho "{path.name} $*" >> "{log}"\nexit {exit_code}\n')
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
@@ -80,8 +92,17 @@ class Env:
             commit(self.other, name)
         git(self.other, "push", "-q", "origin", BRANCH)
 
-    def run(self, *args, env_extra=None, **kw):
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("FORK_", "UPDATE_ENGINES", "BUILD_FORK"))}
+    def run(
+        self,
+        *args,
+        env_extra = None,
+        **kw,
+    ):
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith(("FORK_", "UPDATE_ENGINES", "BUILD_FORK"))
+        }
         env.update(GIT_ENV)
         env.update(
             {
@@ -94,13 +115,13 @@ class Env:
         env.update(env_extra or {})
         kw.setdefault("stdin", subprocess.DEVNULL)
         return subprocess.run(
-            ["bash", str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=60, **kw
+            ["bash", str(SCRIPT), *args], capture_output = True, text = True, env = env, timeout = 60, **kw
         )
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
-    def head(self, repo=None):
+    def head(self, repo = None):
         return git(repo or self.work, "rev-parse", "HEAD").stdout.strip()
 
 
@@ -155,20 +176,20 @@ def test_check_a_diverged_branch_is_an_error(e):
 
 
 def test_check_without_the_remote_branch_is_an_error(e):
-    r = e.run("--check", env_extra={"FORK_BRANCH": "no/such-branch"})
+    r = e.run("--check", env_extra = {"FORK_BRANCH": "no/such-branch"})
     assert r.returncode == 1
     assert "is on" in out(r) or "does not exist" in out(r)
 
 
 def test_check_with_a_missing_remote_branch_names_it(e):
     git(e.work, "checkout", "-q", "-b", "feat/local-only")
-    r = e.run("--check", env_extra={"FORK_BRANCH": "feat/local-only"})
+    r = e.run("--check", env_extra = {"FORK_BRANCH": "feat/local-only"})
     assert r.returncode == 1
     assert "does not exist" in out(r)
 
 
 def test_check_in_a_non_repo_is_an_error(e, tmp_path):
-    r = e.run("--check", env_extra={"FORK_REPO": str(tmp_path / "not-a-repo")})
+    r = e.run("--check", env_extra = {"FORK_REPO": str(tmp_path / "not-a-repo")})
     assert r.returncode == 1
     assert "not a git checkout" in out(r)
 
@@ -200,7 +221,7 @@ def test_a_detached_head_is_refused(e):
 def test_the_branch_can_be_overridden(e):
     git(e.work, "checkout", "-q", "-b", "feat/other")
     git(e.work, "push", "-q", "origin", "feat/other")
-    r = e.run("--check", env_extra={"FORK_BRANCH": "feat/other"})
+    r = e.run("--check", env_extra = {"FORK_BRANCH": "feat/other"})
     assert r.returncode == 0, out(r)
 
 
@@ -306,7 +327,7 @@ def test_without_a_terminal_the_install_needs_yes(e):
 def test_a_failing_build_stops_before_the_install_and_names_the_rollback(e):
     e.push_from_other("a.txt")
     old = e.head()
-    fake_script(e.build, e.log, exit_code=3)
+    fake_script(e.build, e.log, exit_code = 3)
     r = e.run("--yes")
     assert r.returncode == 3
     assert e.calls() == ["build-fork-mac.sh "]
@@ -344,7 +365,7 @@ def test_the_submodules_are_updated_to_the_pinned_commits(tmp_path, external):
         git(work[name], "push", "-q", str(bare[name]), "HEAD:main")
     if external:
         desktop = tmp_path / ".unsloth/engines/desktop.json"
-        desktop.parent.mkdir(parents=True)
+        desktop.parent.mkdir(parents = True)
         desktop.write_text('{"external_omlx": true}')
         bare["omlx"].rename(tmp_path / "offline.git")
     r = e.run("--yes")
@@ -372,7 +393,7 @@ def test_the_upstream_remote_is_never_contacted(e):
 
 
 def test_the_script_never_names_upstream_or_pypi_in_a_command():
-    text = SCRIPT.read_text()
+    text = SCRIPT.read_text(encoding = "utf-8")
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     assert "fetch --all" not in code
     assert "pip install" not in code

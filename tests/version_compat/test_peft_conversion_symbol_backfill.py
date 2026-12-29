@@ -923,7 +923,12 @@ def test_a_relative_import_above_the_package_root_is_dropped(monkeypatch):
 def test_a_moe_named_model_that_is_not_fused_still_loads():
     """Only mixtral and qwen2_moe are rewritten, so refusing other MoE-named types by name broke loads."""
     stand_in = F._UnavailableConversionPatternMap()
-    for model_type in ("qwen3_5_moe_text", "granitemoehybrid", "granitemoeshared"):
+    for model_type in (
+        "qwen3_5_moe_text",
+        "qwen4_moe_text",
+        "granitemoehybrid",
+        "granitemoeshared",
+    ):
         assert stand_in.get(model_type) is None, model_type
         assert stand_in.get(model_type, "fallback") == "fallback", model_type
 
@@ -971,7 +976,11 @@ def test_the_not_fused_list_matches_upstream():
     named = {k: v for k, v in pairs.items() if "moe" in k.lower() or "mixtral" in k.lower()}
     if not named:
         pytest.skip("upstream map shape changed")
-    not_fused = {k for k, v in named.items() if v not in ("mixtral", "qwen2_moe")}
+    fused_families = ("mixtral", "qwen2_moe")
+    not_fused = {k for k, v in named.items() if v not in fused_families}
+    # Keep types that were fused in an earlier transformers snapshot. For
+    # example, glm_moe_dsa moved from qwen2_moe to deepseek_v32 on main.
+    not_fused -= set(F._PEFT_MOE_CONVERSION_PATTERNS)
     assert not_fused == set(F._PEFT_MOE_NAMED_NOT_FUSED), (
         f"upstream MoE-named non-fused types moved: "
         f"{not_fused ^ set(F._PEFT_MOE_NAMED_NOT_FUSED)}"

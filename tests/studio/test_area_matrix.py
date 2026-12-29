@@ -255,7 +255,8 @@ def test_owner_token_shows_every_settings_tab():
         and claims["role"] == "owner"
         and claims["exp"] > 4_000_000_000
     )
-    assert len(am.settings_tabs()) == 21
+    assert "attached-engines" in am.settings_tabs()
+    assert len(am.settings_tabs()) == 22
 
 
 class _FakePage:
@@ -273,10 +274,10 @@ class _FakePage:
 @pytest.mark.parametrize(
     "got, ok, words",
     [
-        ({"count": 21, "missing": [], "failed": []}, True, ""),
-        ({"count": 13, "missing": [], "failed": []}, False, "only 13 of 21"),
-        ({"count": 21, "missing": ["agents"], "failed": []}, False, "never committed"),
-        ({"count": 21, "missing": [], "failed": ["data"]}, False, "error boundary"),
+        ({"count": 22, "missing": [], "failed": []}, True, ""),
+        ({"count": 13, "missing": [], "failed": []}, False, "only 13 of 22"),
+        ({"count": 22, "missing": ["agents"], "failed": []}, False, "never committed"),
+        ({"count": 22, "missing": [], "failed": ["data"]}, False, "error boundary"),
     ],
 )
 def test_settings_tabs_area_fails_when_a_panel_is_not_measured(got, ok, words):

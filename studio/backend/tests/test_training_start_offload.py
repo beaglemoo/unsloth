@@ -43,14 +43,18 @@ class _HookBackend(_FakeBackend):
     def __init__(self, result = True):
         super().__init__(result)
         self.active = False
-        self.trainer = SimpleNamespace(
-            training_progress = SimpleNamespace(error = "spawn failed")
-        )
+        self.trainer = SimpleNamespace(training_progress = SimpleNamespace(error = "spawn failed"))
 
     def is_training_active(self):
         return self.active
 
-    def start_training(self, job_id, *, before_spawn = None, **kwargs):
+    def start_training(
+        self,
+        job_id,
+        *,
+        before_spawn = None,
+        **kwargs,
+    ):
         self.start_thread = threading.current_thread()
         self.hook = before_spawn
         self.current_job_id = job_id
@@ -120,9 +124,9 @@ def test_training_admission_proceeds_without_peer_holds(monkeypatch, spawned, ex
         return arbiter.ArbiterResult(acted = True, actions = ("Unloaded oMLX",))
 
     monkeypatch.setattr(arbiter, "free_for_local_from_thread", admit)
-    response = asyncio.run(tr.start_training(
-        request = _request(), current_subject = "test-user", via_api_key = False
-    ))
+    response = asyncio.run(
+        tr.start_training(request = _request(), current_subject = "test-user", via_api_key = False)
+    )
     assert response.status == expected
     assert calls == ["training"]
     assert backend.active is spawned

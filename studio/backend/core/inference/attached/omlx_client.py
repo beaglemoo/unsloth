@@ -180,7 +180,9 @@ class OmlxClient:
                 settings.raise_for_status()
                 listing.raise_for_status()
                 idle = settings.json().get("idle_timeout")
-                global_ttl = _pos_int(idle.get("idle_timeout_seconds")) if isinstance(idle, dict) else None
+                global_ttl = (
+                    _pos_int(idle.get("idle_timeout_seconds")) if isinstance(idle, dict) else None
+                )
                 per_model: dict[str, Optional[int]] = {}
                 for row in listing.json().get("models") or []:
                     if isinstance(row, dict) and isinstance(row.get("id"), str):
@@ -232,9 +234,7 @@ class OmlxClient:
         if row is None:
             raise AttachedEngineError("Model not found on oMLX.")
         own = row.get("settings") if isinstance(row.get("settings"), dict) else {}
-        live = next(
-            (r for r in status_rows if isinstance(r, dict) and r.get("id") == dir_id), {}
-        )
+        live = next((r for r in status_rows if isinstance(r, dict) and r.get("id") == dir_id), {})
         native = _pos_int(row.get("model_context_length"))
         setting = _pos_int(own.get("max_context_window"))
         return OmlxContext(
@@ -319,19 +319,29 @@ class OmlxClient:
                 active = stats.json().get("active_models")
                 models = status.json().get("models")
         except (httpx.HTTPError, ValueError, AttributeError) as exc:
-            raise AttachedEngineError(f"Cannot verify native oMLX is idle ({type(exc).__name__}).") from exc
+            raise AttachedEngineError(
+                f"Cannot verify native oMLX is idle ({type(exc).__name__})."
+            ) from exc
         if not isinstance(active, dict) or not isinstance(models, list):
             raise AttachedEngineError("Cannot verify native oMLX is idle (unexpected status).")
         totals = (active.get("total_active_requests"), active.get("total_waiting_requests"))
-        if any(isinstance(value, bool) or not isinstance(value, int) or value != 0 for value in totals):
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value != 0 for value in totals
+        ):
             raise AttachedEngineBusy(BUSY_MESSAGE)
         for row in models:
             if not isinstance(row, dict) or not isinstance(row.get("is_loading"), bool):
-                raise AttachedEngineError("Cannot verify native oMLX is idle (ambiguous model state).")
+                raise AttachedEngineError(
+                    "Cannot verify native oMLX is idle (ambiguous model state)."
+                )
             if row["is_loading"]:
                 raise AttachedEngineBusy(BUSY_MESSAGE)
 
-    async def _wait_released(self, model_id: str, timeout_s: float = 10.0) -> None:
+    async def _wait_released(
+        self,
+        model_id: str,
+        timeout_s: float = 10.0,
+    ) -> None:
         deadline = time.monotonic() + timeout_s
         while True:
             status = await self.status()
@@ -341,7 +351,9 @@ class OmlxClient:
             if row is None or not (row.loaded or row.is_loading):
                 return
             if time.monotonic() >= deadline:
-                raise AttachedEngineError(f"Native oMLX model is still loaded or loading: {model_id}")
+                raise AttachedEngineError(
+                    f"Native oMLX model is still loaded or loading: {model_id}"
+                )
             await asyncio.sleep(0.2)
 
     async def unload_all(self, *, timeout_s: float = 10.0) -> list[str]:

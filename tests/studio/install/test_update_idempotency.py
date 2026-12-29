@@ -633,10 +633,22 @@ def test_a_second_local_update_reuses_everything_it_can(install, settled):
     assert run.connections_to("github.com") <= MAX_GITHUB_LOCAL, run.report()
 
 
+def _assert_fork_update_refused(run, install, before):
+    """Non-local updates must stop before touching either the network or the install."""
+    assert run.rc == 2, run.log[-8000:]
+    assert "This is the beaglemoo fork" in run.log, run.log[-8000:]
+    assert "studio/scripts/update-fork.sh" in run.log, run.log[-8000:]
+    assert run.connections == 0, run.report()
+    assert diff(before, snapshot(install)) == []
+
+
 def test_the_desktop_update_path_keeps_a_verified_install_offline(install, settled):
     """Offline update with UV_OFFLINE and a 403ing proxy must succeed with zero successful connections."""
     directory, before = settled
     run = run_update(directory, "run6-offline", local = False, offline = True, refuse = True)
+    if (INSTALLER_DIR / "_fork.py").is_file():
+        _assert_fork_update_refused(run, install, before)
+        return
     assert run.rc == 0, (
         "an update with nothing to do failed offline. That is the state a user on a "
         f"plane, or behind a corporate proxy, is in:\n{run.log[-8000:]}"
@@ -972,6 +984,10 @@ def test_the_desktop_update_path_does_no_network_work(install, settled):
     """Desktop update is judged only when its version check short-circuited; a real upgrade may fetch."""
     directory, _ = settled
     before = snapshot(install)
+    if (INSTALLER_DIR / "_fork.py").is_file():
+        run = run_update(directory, "run5-desktop", local = False)
+        _assert_fork_update_refused(run, install, before)
+        return
     # Read BEFORE the run: after it the installed version may already be PyPI's.
     installed, latest = _installed_version(install), _pypi_latest()
     print(f"[idempotency] installed={installed!r} pypi={latest!r}", flush = True)

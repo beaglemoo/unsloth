@@ -86,7 +86,11 @@ class ComfyModelsMissing(ComfyJobFailure):
 class ComfyJobError(ComfyJobFailure):
     """ComfyUI reported an execution error."""
 
-    def __init__(self, message: str, node_type: Optional[str] = None):
+    def __init__(
+        self,
+        message: str,
+        node_type: Optional[str] = None,
+    ):
         super().__init__(f"ComfyUI failed{f' in {node_type}' if node_type else ''}: {message}")
         self.node_type = node_type
 
@@ -146,7 +150,10 @@ def _estimate_eta(total_steps: int, step: int, first_step_at: float, now: float)
 def configured_model_dirs() -> list[str]:
     """``[comfyui] model_dirs`` from engines.toml, for the missing-model message (best effort)."""
     try:
-        import tomllib
+        try:
+            import tomllib  # novermin -- Python 3.11; guarded fallback below
+        except ImportError:
+            import tomli as tomllib  # type: ignore[no-redef]
 
         from core.inference.attached.failures import engines_home
 
@@ -159,7 +166,9 @@ def configured_model_dirs() -> list[str]:
     return list(DEFAULT_MODEL_DIRS)
 
 
-async def missing_models(client: ComfyuiClient, required: dict[str, list[str]]) -> dict[str, list[str]]:
+async def missing_models(
+    client: ComfyuiClient, required: dict[str, list[str]]
+) -> dict[str, list[str]]:
     """``{folder: [names ComfyUI does not list]}``; raises ``ComfyuiError`` when ComfyUI cannot be asked."""
     folders = [folder for folder, names in required.items() if names]
     listings = await asyncio.gather(*(client.models(folder) for folder in folders))
@@ -179,7 +188,6 @@ def _ws_url(base_url: str, client_id: str) -> str:
 
 def _default_connect(url: str, **kwargs: Any):
     from websockets.asyncio.client import connect
-
     return connect(url, **kwargs)
 
 
@@ -189,7 +197,9 @@ _WORKFLOWS = {"t2i": "create", "img2img": "img2img", "edit": "edit"}
 
 def _is_sampler(class_type: str) -> bool:
     # KSamplerSelect only picks a sampler object; it does no denoising and sends no progress.
-    return not class_type.endswith("Select") and (class_type.startswith("KSampler") or "Sampler" in class_type)
+    return not class_type.endswith("Select") and (
+        class_type.startswith("KSampler") or "Sampler" in class_type
+    )
 
 
 class ComfyJobRunner:
@@ -203,7 +213,12 @@ class ComfyJobRunner:
     # A job that could not be confirmed stopped keeps the runner busy while this retries, up to this many seconds.
     reap_wait = 600.0
 
-    def __init__(self, *, connect: Optional[Callable[..., Any]] = None, sleep: Callable[..., Any] = asyncio.sleep):
+    def __init__(
+        self,
+        *,
+        connect: Optional[Callable[..., Any]] = None,
+        sleep: Callable[..., Any] = asyncio.sleep,
+    ):
         self._connect = connect
         self._sleep = sleep
         self._state: Optional[_State] = None
@@ -220,9 +235,17 @@ class ComfyJobRunner:
         st = self._state
         if st is None:
             return {
-                "active": False, "step": 0, "total_steps": 0, "fraction": 0.0, "eta_seconds": None,
-                "phase": None, "preview": None, "preview_seq": 0,
-                "queue_position": None, "prompt_id": None, "engine": "comfyui",
+                "active": False,
+                "step": 0,
+                "total_steps": 0,
+                "fraction": 0.0,
+                "eta_seconds": None,
+                "phase": None,
+                "preview": None,
+                "preview_seq": 0,
+                "queue_position": None,
+                "prompt_id": None,
+                "engine": "comfyui",
             }
         total = st.total_steps
         return {
@@ -256,8 +279,12 @@ class ComfyJobRunner:
         if template is None:
             raise ComfyTemplateNotFound(f"Unknown ComfyUI template {template_id!r}.")
         plans = comfyui_inputs.plan_inputs(template, params.get("input_images") or {})
-        graph, resolved = build_graph(template, {**params, "images": {slot: plan.annotated for slot, plan in plans.items()}})
-        st = self._state = _State(template_id = template.id, total_steps = int(resolved["steps"]), inputs = plans)
+        graph, resolved = build_graph(
+            template, {**params, "images": {slot: plan.annotated for slot, plan in plans.items()}}
+        )
+        st = self._state = _State(
+            template_id = template.id, total_steps = int(resolved["steps"]), inputs = plans
+        )
         client = self._client = client or ComfyuiClient(get_config().comfyui_url)
         try:
             return await self._run(client, template, graph, resolved, st, timeout_s)
@@ -290,7 +317,11 @@ class ComfyJobRunner:
             give_up = loop.time() + self.reap_wait
             while not await self._cancel_and_confirm(client, st.prompt_id):
                 if loop.time() >= give_up:
-                    logger.warning("ComfyUI still holds prompt %s after %s s; releasing Studio's claim", st.prompt_id, int(self.reap_wait))
+                    logger.warning(
+                        "ComfyUI still holds prompt %s after %s s; releasing Studio's claim",
+                        st.prompt_id,
+                        int(self.reap_wait),
+                    )
                     break
             else:
                 st.terminal = True
@@ -301,7 +332,13 @@ class ComfyJobRunner:
             self._release(st)
 
     async def _run(
-        self, client: ComfyuiClient, template: Template, graph: dict, resolved: dict, st: _State, timeout_s: Optional[float]
+        self,
+        client: ComfyuiClient,
+        template: Template,
+        graph: dict,
+        resolved: dict,
+        st: _State,
+        timeout_s: Optional[float],
     ) -> ComfyJobResult:
         queue = await client.queue()
         if queue.state == "down":
@@ -316,12 +353,16 @@ class ComfyJobRunner:
         # A bad image is the caller's error: refuse it before the models check and before admission unloads anything.
         blobs: dict[str, bytes] = {}
         if st.inputs:
-            blobs = await asyncio.to_thread(lambda: {slot: comfyui_inputs.load_png(plan) for slot, plan in st.inputs.items()})
+            blobs = await asyncio.to_thread(
+                lambda: {slot: comfyui_inputs.load_png(plan) for slot, plan in st.inputs.items()}
+            )
 
         required = {folder: list(names) for folder, names in template.required_models.items()}
         lora_names = [entry.rsplit(":", 1)[0] for entry in resolved["loras"]]
         if lora_names:
-            required["loras"] = required.get("loras", []) + [n for n in lora_names if n not in required.get("loras", [])]
+            required["loras"] = required.get("loras", []) + [
+                n for n in lora_names if n not in required.get("loras", [])
+            ]
         absent = await missing_models(client, required)
         if absent:
             raise ComfyModelsMissing(absent, configured_model_dirs())
@@ -337,7 +378,9 @@ class ComfyJobRunner:
             await asyncio.to_thread(comfyui_inputs.sweep_stale)
             for slot, plan in st.inputs.items():
                 st.uploaded.append(plan.filename)
-                await client.upload_image(plan.filename, blobs[slot], subfolder = comfyui_inputs.SUBFOLDER)
+                await client.upload_image(
+                    plan.filename, blobs[slot], subfolder = comfyui_inputs.SUBFOLDER
+                )
 
         client_id = uuid.uuid4().hex
         timeout = timeout_s if timeout_s is not None else _job_timeout()
@@ -361,7 +404,11 @@ class ComfyJobRunner:
                 st.terminal = await asyncio.shield(self._cancel_and_confirm(client, sent_id))
                 raise
             if prompt_id != sent_id:
-                logger.warning("ComfyUI answered /prompt with id %s, not the %s Studio sent", prompt_id, sent_id)
+                logger.warning(
+                    "ComfyUI answered /prompt with id %s, not the %s Studio sent",
+                    prompt_id,
+                    sent_id,
+                )
             st.prompt_id, st.stage = prompt_id, "queued"
             try:
                 if st.cancel_requested:
@@ -377,7 +424,11 @@ class ComfyJobRunner:
                 st.terminal = stopped
                 raise ComfyTimeout(
                     f"The ComfyUI job did not finish within {int(timeout)} s and was "
-                    + ("cancelled." if stopped else "asked to stop, but ComfyUI still lists it; it may still be running.")
+                    + (
+                        "cancelled."
+                        if stopped
+                        else "asked to stop, but ComfyUI still lists it; it may still be running."
+                    )
                 ) from exc
             except BaseException:
                 # Task cancellation or a ComfyUI that stopped answering: stop our prompt (pending or running) before letting go.
@@ -393,7 +444,9 @@ class ComfyJobRunner:
 
     # ---------------------------------------------------------- websocket
 
-    async def _open_ws(self, stack: contextlib.AsyncExitStack, client: ComfyuiClient, client_id: str):
+    async def _open_ws(
+        self, stack: contextlib.AsyncExitStack, client: ComfyuiClient, client_id: str
+    ):
         connect = self._connect or _default_connect
         try:
             return await stack.enter_async_context(
@@ -405,7 +458,15 @@ class ComfyJobRunner:
 
     # -------------------------------------------------------------- watch
 
-    async def _watch(self, client: ComfyuiClient, graph: dict, st: _State, ws: Any, prompt_id: str, timeout: float) -> None:
+    async def _watch(
+        self,
+        client: ComfyuiClient,
+        graph: dict,
+        st: _State,
+        ws: Any,
+        prompt_id: str,
+        timeout: float,
+    ) -> None:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
 
@@ -470,7 +531,9 @@ class ComfyJobRunner:
             value, maximum = data.get("value"), data.get("max")
             if (
                 (_is_sampler(class_type) or (class_type == "" and st.phase == "denoise"))
-                and isinstance(value, int) and isinstance(maximum, int) and maximum > 0
+                and isinstance(value, int)
+                and isinstance(maximum, int)
+                and maximum > 0
             ):
                 now = time.monotonic()
                 st.phase, st.stage, st.queue_position = "denoise", "running", 0
@@ -482,7 +545,9 @@ class ComfyJobRunner:
             return True
         elif kind == "execution_error":
             raise ComfyJobError(
-                str(data.get("exception_message") or data.get("exception_type") or "execution error").strip(),
+                str(
+                    data.get("exception_message") or data.get("exception_type") or "execution error"
+                ).strip(),
                 data.get("node_type") if isinstance(data.get("node_type"), str) else None,
             )
         elif kind == "execution_interrupted":
@@ -533,18 +598,29 @@ class ComfyJobRunner:
     # ------------------------------------------------------------ outputs
 
     async def _persist(
-        self, client: ComfyuiClient, entry: dict, template: Template, resolved: dict, inputs: Optional[dict] = None
+        self,
+        client: ComfyuiClient,
+        entry: dict,
+        template: Template,
+        resolved: dict,
+        inputs: Optional[dict] = None,
     ) -> list[dict]:
         outputs = entry.get("outputs") if isinstance(entry.get("outputs"), dict) else {}
         files = []
         for node_id in sorted(outputs, key = _natural_key):
-            for image in (outputs[node_id] or {}).get("images", []) if isinstance(outputs[node_id], dict) else []:
+            for image in (
+                (outputs[node_id] or {}).get("images", [])
+                if isinstance(outputs[node_id], dict)
+                else []
+            ):
                 if isinstance(image, dict) and isinstance(image.get("filename"), str):
                     files.append(image)
         if not files:
             raise ComfyJobError("The graph produced no images.")
         blobs = [
-            await client.view(f["filename"], str(f.get("subfolder") or ""), str(f.get("type") or "temp"))
+            await client.view(
+                f["filename"], str(f.get("subfolder") or ""), str(f.get("type") or "temp")
+            )
             for f in files
         ]
         created_at = time.time()
@@ -555,7 +631,9 @@ class ComfyJobRunner:
         if template.kind in _WORKFLOWS:
             extra["workflow"] = _WORKFLOWS[template.kind]
         if template.image_slots:
-            extra["comfyui_inputs"] = {slot: getattr(plan, "gallery_id", None) for slot, plan in (inputs or {}).items()}
+            extra["comfyui_inputs"] = {
+                slot: getattr(plan, "gallery_id", None) for slot, plan in (inputs or {}).items()
+            }
             if len(template.image_slots) > 1:
                 extra["reference_image_count"] = len(template.image_slots) - 1
         if template.kind == "img2img" and resolved.get("denoise") is not None:
@@ -672,7 +750,6 @@ class ComfyJobRunner:
 
 def _cancelled_message() -> str:
     from core.inference.diffusion_families import DIFFUSION_CANCELLED_MSG
-
     return DIFFUSION_CANCELLED_MSG
 
 
@@ -692,8 +769,12 @@ def _graph_error_text(exc: ComfyGraphError) -> str:
     detail = []
     for node_id, info in list(exc.node_errors.items())[:3]:
         errors = info.get("errors") if isinstance(info, dict) else None
-        first = errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else {}
-        detail.append(f"node {node_id} ({info.get('class_type', '?') if isinstance(info, dict) else '?'}): {first.get('message', 'invalid')}")
+        first = (
+            errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else {}
+        )
+        detail.append(
+            f"node {node_id} ({info.get('class_type', '?') if isinstance(info, dict) else '?'}): {first.get('message', 'invalid')}"
+        )
     return f"{exc}" + (f" ({'; '.join(detail)})" if detail else "")
 
 
@@ -707,7 +788,11 @@ def _history_outcome(entry: dict) -> bool:
             raise ComfyCancelled(_cancelled_message())
         if item[0] == "execution_error":
             raise ComfyJobError(
-                str(item[1].get("exception_message") or item[1].get("exception_type") or "execution error").strip(),
+                str(
+                    item[1].get("exception_message")
+                    or item[1].get("exception_type")
+                    or "execution error"
+                ).strip(),
                 item[1].get("node_type") if isinstance(item[1].get("node_type"), str) else None,
             )
     if status.get("status_str") == "error":

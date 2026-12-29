@@ -27,7 +27,10 @@ def test_missing_file_is_unknown(home):
     assert helper_wanted("omlx") is None and helper_wanted("comfyui") is None
 
 
-@pytest.mark.parametrize("text", ["", "not json", "[]", "3", '{"engine_lifetime": "always"}', '{"engines_enabled": "yes"}'])
+@pytest.mark.parametrize(
+    "text",
+    ["", "not json", "[]", "3", '{"engine_lifetime": "always"}', '{"engines_enabled": "yes"}'],
+)
 def test_unreadable_or_masterless_file_is_unknown(home, text):
     _write(home, text)
     assert helper_wanted("omlx") is None

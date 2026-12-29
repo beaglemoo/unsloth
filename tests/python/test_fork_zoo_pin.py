@@ -15,12 +15,12 @@ import install_python_stack as ips
 
 PINS = STUDIO_DIR / "fork-pins.toml"
 COMMIT = "fc41a2466be324eb86b866dd4d04b2f8960a5024"
-GOOD = f'''# comment
+GOOD = f"""# comment
 [unsloth-zoo]
 version = "2026.11.13"   # trailing comment
 url = "https://github.com/unslothai/unsloth-zoo"
 commit = "{COMMIT}"
-'''
+"""
 
 
 @pytest.fixture
@@ -45,7 +45,10 @@ def test_the_pin_file_is_found_next_to_the_installer():
 def test_the_committed_pin_file_survives_tomllib_when_available():
     tomllib = pytest.importorskip("tomllib")
     parsed = tomllib.loads(PINS.read_text(encoding = "utf-8"))
-    assert parsed["unsloth-zoo"] == ips._parse_fork_pins(PINS.read_text(encoding = "utf-8"))["unsloth-zoo"]
+    assert (
+        parsed["unsloth-zoo"]
+        == ips._parse_fork_pins(PINS.read_text(encoding = "utf-8"))["unsloth-zoo"]
+    )
 
 
 def test_fork_mode_installs_the_pinned_commit(monkeypatch, pins_file):
@@ -68,7 +71,9 @@ def test_the_overlay_installs_the_pin_and_verifies_the_version(monkeypatch, pins
     monkeypatch.setattr(ips, "_step", lambda *a, **k: None)
     monkeypatch.setattr(ips, "pip_install", lambda label, *a, **k: installs.append((label, a, k)))
     monkeypatch.setattr("importlib.metadata.version", lambda name: "2026.11.13")
-    monkeypatch.setattr(ips, "_recorded_direct_url", lambda name: {"vcs_info": {"commit_id": COMMIT}})
+    monkeypatch.setattr(
+        ips, "_recorded_direct_url", lambda name: {"vcs_info": {"commit_id": COMMIT}}
+    )
     assert ips._overlay_local_core_package("unsloth-zoo", "/src/unsloth") is True
     assert installs[0][1] == (
         "--no-cache-dir",
@@ -106,7 +111,7 @@ def test_the_repair_source_spec_is_the_pin_too(monkeypatch, pins_file):
     "text",
     [
         "",
-        "[unsloth-zoo]\nversion = \"2026.11.13\"\n",
+        '[unsloth-zoo]\nversion = "2026.11.13"\n',
         GOOD.replace(COMMIT, "main"),
         GOOD.replace('url = "https://github.com/unslothai/unsloth-zoo"', 'url = "git://x"'),
     ],
@@ -131,7 +136,9 @@ def test_a_missing_pin_file_fails_closed(monkeypatch, tmp_path):
 def test_without_fork_mode_the_overlay_is_unchanged(monkeypatch, env):
     monkeypatch.setenv("STUDIO_LOCAL_NONEDITABLE", env)
     monkeypatch.delenv("UNSLOTH_ZOO_REF", raising = False)
-    assert ips._unsloth_zoo_git_spec() == "unsloth-zoo @ git+https://github.com/unslothai/unsloth-zoo"
+    assert (
+        ips._unsloth_zoo_git_spec() == "unsloth-zoo @ git+https://github.com/unslothai/unsloth-zoo"
+    )
     monkeypatch.setenv("UNSLOTH_ZOO_REF", "v1")
     assert ips._unsloth_zoo_git_spec().endswith("@v1")
 
@@ -141,7 +148,9 @@ def test_the_right_version_from_the_wrong_commit_fails_the_install(monkeypatch, 
     monkeypatch.setattr(ips, "_step", lambda *a, **k: None)
     monkeypatch.setattr(ips, "pip_install", lambda *a, **k: None)
     monkeypatch.setattr("importlib.metadata.version", lambda name: "2026.11.13")
-    monkeypatch.setattr(ips, "_recorded_direct_url", lambda name: {"vcs_info": {"commit_id": "0" * 40}})
+    monkeypatch.setattr(
+        ips, "_recorded_direct_url", lambda name: {"vcs_info": {"commit_id": "0" * 40}}
+    )
     with pytest.raises(SystemExit, match = "pins 2026.11.13 @"):
         ips._overlay_local_core_package("unsloth-zoo", "/src/unsloth")
 
@@ -164,7 +173,9 @@ def test_the_core_index_guard_is_off_outside_fork_mode(monkeypatch, env):
 
 @pytest.mark.parametrize("no_torch", [True, False])
 @pytest.mark.parametrize("package", ["unsloth", "other"])
-def test_a_fork_install_with_no_checkout_never_reaches_a_pypi_install(monkeypatch, no_torch, package):
+def test_a_fork_install_with_no_checkout_never_reaches_a_pypi_install(
+    monkeypatch, no_torch, package
+):
     """Upstream's `_desktop_unsloth_spec` branches (no-torch, final else, --package) install unsloth
     and a bare unsloth-zoo from the index; in fork mode the installer exits before any of them."""
     import contextlib
@@ -207,7 +218,9 @@ def test_without_the_marker_nothing_is_forced(bare_fork_env):
     assert not ips._is_fork_install()
     assert not ips._local_overlay_non_editable()
     assert ips._resolve_fork_local_repo("") == ""
-    assert ips._unsloth_zoo_git_spec() == "unsloth-zoo @ git+https://github.com/unslothai/unsloth-zoo"
+    assert (
+        ips._unsloth_zoo_git_spec() == "unsloth-zoo @ git+https://github.com/unslothai/unsloth-zoo"
+    )
 
 
 @pytest.mark.fork
@@ -234,7 +247,11 @@ def test_a_fork_install_without_any_checkout_refuses_an_index_install(bare_fork_
 def test_the_installer_entry_resolves_the_fork_checkout_before_any_install_step():
     """install_python_stack() defaults the checkout (and forces non-editable) before it reads the
     environment any further, so a run with no env vars cannot reach the index branches."""
-    body = ips.install_python_stack.__wrapped__ if hasattr(ips.install_python_stack, "__wrapped__") else ips.install_python_stack
+    body = (
+        ips.install_python_stack.__wrapped__
+        if hasattr(ips.install_python_stack, "__wrapped__")
+        else ips.install_python_stack
+    )
     import inspect
 
     src = inspect.getsource(body)

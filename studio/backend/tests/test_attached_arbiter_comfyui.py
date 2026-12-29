@@ -93,7 +93,9 @@ def world(monkeypatch, tmp_path):
     arbiter._comfyui_holds.clear()
 
     def make_comfy(url, *, transport = None):
-        return ComfyuiClient(url, transport = transport or httpx.MockTransport(w.handler(url.rstrip("/"))))
+        return ComfyuiClient(
+            url, transport = transport or httpx.MockTransport(w.handler(url.rstrip("/")))
+        )
 
     monkeypatch.setattr(arbiter, "ComfyuiClient", make_comfy)
 
@@ -134,7 +136,9 @@ def set_config(world, **over):
 
 def test_free_comfyui_frees_own_and_peer_when_idle(world):
     assert run(arbiter.free_comfyui()) == [OWN, PEER]
-    assert [c[2] for c in world.posts(OWN)] == ["/free"] and [c[2] for c in world.posts(PEER)] == ["/free"]
+    assert [c[2] for c in world.posts(OWN)] == ["/free"] and [c[2] for c in world.posts(PEER)] == [
+        "/free"
+    ]
 
 
 def test_free_comfyui_skips_busy_unreachable_and_unreadable(world):
@@ -173,7 +177,10 @@ def test_free_comfyui_empty_env_disables_it(world, monkeypatch):
 def test_peers_only_ever_get_a_queue_read_and_an_idle_free(world):
     run(arbiter.free_comfyui())
     run(arbiter.before_comfyui_job())
-    assert {(c[1], c[2]) for c in world.calls if c[0] == PEER} <= {("GET", "/queue"), ("POST", "/free")}
+    assert {(c[1], c[2]) for c in world.calls if c[0] == PEER} <= {
+        ("GET", "/queue"),
+        ("POST", "/free"),
+    }
 
 
 # --- Studio local work (training, chat loads, image and video loads) --------------------------
@@ -217,7 +224,9 @@ def test_local_load_frees_comfyui_both_and_unloads_omlx(world):
 
 @pytest.mark.parametrize("what", ["running", "pending"])
 @pytest.mark.parametrize("reason", ["local_load", "training"])
-def test_a_generating_peer_refuses_local_work_and_is_neither_freed_nor_interrupted(world, what, reason):
+def test_a_generating_peer_refuses_local_work_and_is_neither_freed_nor_interrupted(
+    world, what, reason
+):
     world.comfy[PEER][what] = 1
     result = run(arbiter.free_for_local(reason))
     assert result.error and PEER in result.error and "generating" in result.error
@@ -267,9 +276,9 @@ def test_arbitrate_comfyui_off_never_refuses_a_local_load(world):
 
 
 def test_a_switched_off_omlx_that_is_down_does_not_block_local_work(world):
-    (Path(world_home := __import__("os").environ["UNSLOTH_ENGINES_HOME"]) / "desktop.json").write_text(
-        json.dumps({"engines_enabled": True, "helpers": {"omlx": False}})
-    )
+    (
+        Path(world_home := __import__("os").environ["UNSLOTH_ENGINES_HOME"]) / "desktop.json"
+    ).write_text(json.dumps({"engines_enabled": True, "helpers": {"omlx": False}}))
     world.omlx_error = AttachedEngineError("Cannot verify oMLX residency: engine is unreachable.")
     world.omlx_reachable = False
     result = run(arbiter.free_for_local("local_load"))
@@ -305,6 +314,7 @@ def test_an_oMLX_that_is_up_but_failing_to_unload_blocks_even_when_switched_off(
 
 
 # --- an uncertain queue answer is not an idle ComfyUI -----------------------------------------
+
 
 @pytest.mark.parametrize("fault", FAULTS)
 def test_an_uncertain_own_queue_refuses_a_local_load_and_frees_nothing(world, fault):
@@ -602,7 +612,11 @@ def test_a_refused_media_load_does_not_leave_its_own_claim_behind(world):
 def test_a_refused_or_skipped_job_registers_nothing(world):
     world.comfy[PEER]["running"] = 1
     hold = arbiter.new_comfyui_hold()
-    assert run(arbiter.before_comfyui_job(hold)).error and not hold.active and not arbiter._comfyui_held()
+    assert (
+        run(arbiter.before_comfyui_job(hold)).error
+        and not hold.active
+        and not arbiter._comfyui_held()
+    )
     world.comfy[PEER]["running"] = 0
     world.training = True
     assert run(arbiter.before_comfyui_job(hold)).error and not hold.active
@@ -625,7 +639,9 @@ def test_the_reservation_only_binds_while_comfyui_arbitration_is_on(world):
 def test_concurrent_admissions_serialise_with_the_job_admission(world):
     async def race():
         hold = arbiter.new_comfyui_hold()
-        job, chat = await asyncio.gather(arbiter.before_comfyui_job(hold), arbiter.before_omlx_use())
+        job, chat = await asyncio.gather(
+            arbiter.before_comfyui_job(hold), arbiter.before_omlx_use()
+        )
         return job, chat
 
     job, chat = run(race())
@@ -656,9 +672,16 @@ def test_idle_free_does_not_fire_while_a_job_is_reserved(idle):
 
 
 def test_media_probe_reads_loaded_backends_only(monkeypatch):
-    for name in ("core.inference.diffusion", "core.inference.sd_cpp_backend", "core.inference.video"):
-        monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(
-            _diffusion_backend = None, _sd_cpp_backend = None, _backend = None))
+    for name in (
+        "core.inference.diffusion",
+        "core.inference.sd_cpp_backend",
+        "core.inference.video",
+    ):
+        monkeypatch.setitem(
+            sys.modules,
+            name,
+            types.SimpleNamespace(_diffusion_backend = None, _sd_cpp_backend = None, _backend = None),
+        )
     assert arbiter._studio_media_resident() is None
 
     class Backend:
@@ -681,7 +704,11 @@ def test_media_probe_reads_loaded_backends_only(monkeypatch):
 
 
 def test_media_probe_never_imports_or_constructs(monkeypatch):
-    for name in ("core.inference.diffusion", "core.inference.sd_cpp_backend", "core.inference.video"):
+    for name in (
+        "core.inference.diffusion",
+        "core.inference.sd_cpp_backend",
+        "core.inference.video",
+    ):
         monkeypatch.delitem(sys.modules, name, raising = False)
     assert arbiter._studio_media_resident() is None
     assert not any(n in sys.modules for n in ("core.inference.diffusion", "core.inference.video"))
@@ -690,7 +717,9 @@ def test_media_probe_never_imports_or_constructs(monkeypatch):
 # --- oMLX is refused beside a Studio image or video model, resident, loading or about to load --
 
 
-@pytest.mark.parametrize("media", ["has an image model loaded", "has a video model loaded", "is loading an image model"])
+@pytest.mark.parametrize(
+    "media", ["has an image model loaded", "has a video model loaded", "is loading an image model"]
+)
 def test_omlx_use_and_load_are_refused_while_studio_has_media(world, media):
     world.media = media
     for admit in (arbiter.before_omlx_use, arbiter.before_omlx_load):
@@ -728,7 +757,6 @@ def test_a_slow_media_probe_is_a_refusal_not_an_admission(world, monkeypatch):
 
 def _probe_threads() -> int:
     import threading
-
     return sum(t.name.startswith("arbiter-media-probe") for t in threading.enumerate())
 
 
@@ -797,12 +825,18 @@ def test_the_probe_never_holds_admission_longer_than_its_limit(world, backends, 
         arbiter._media_probe_future.result(timeout = 5)
 
 
-def _backend(loaded, loading = None, *, boom = False):
+def _backend(
+    loaded,
+    loading = None,
+    *,
+    boom = False,
+):
     class Backend:
         def status(self):
             return {"loaded": loaded}
 
         if loading is not None:
+
             def loading_repo_ids(self):
                 if boom:
                     raise RuntimeError("boom")
@@ -813,11 +847,20 @@ def _backend(loaded, loading = None, *, boom = False):
 
 @pytest.fixture
 def backends(monkeypatch):
-    for name in ("core.inference.diffusion", "core.inference.sd_cpp_backend", "core.inference.video"):
-        monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(
-            _diffusion_backend = None, _sd_cpp_backend = None, _backend = None))
+    for name in (
+        "core.inference.diffusion",
+        "core.inference.sd_cpp_backend",
+        "core.inference.video",
+    ):
+        monkeypatch.setitem(
+            sys.modules,
+            name,
+            types.SimpleNamespace(_diffusion_backend = None, _sd_cpp_backend = None, _backend = None),
+        )
     monkeypatch.setitem(
-        sys.modules, "core.inference.mlx_diffusion_backend", types.SimpleNamespace(_mlx_diffusion_backend = None)
+        sys.modules,
+        "core.inference.mlx_diffusion_backend",
+        types.SimpleNamespace(_mlx_diffusion_backend = None),
     )
     monkeypatch.setattr(arbiter, "_studio_media_resident", _REAL_MEDIA_PROBE)
     arbiter._media_holds.clear()
@@ -1034,7 +1077,9 @@ def test_rescheduling_replaces_the_timer(idle):
     run(go())
 
 
-@pytest.mark.parametrize("over", [dict(comfyui_idle_free_s = 0), dict(arbitrate_comfyui = False), dict(enabled = False)])
+@pytest.mark.parametrize(
+    "over", [dict(comfyui_idle_free_s = 0), dict(arbitrate_comfyui = False), dict(enabled = False)]
+)
 def test_idle_free_off_schedules_nothing(idle, over):
     set_config(idle, **over)
 
@@ -1064,7 +1109,6 @@ def test_idle_free_does_not_raise_when_comfyui_vanished(idle):
 
 def _marker() -> Path:
     from core.inference.attached.failures import engines_home
-
     return engines_home() / arbiter.IDLE_MARKER
 
 
@@ -1145,7 +1189,9 @@ def test_a_free_of_own_comfyui_clears_the_idle_deadline(idle):
         assert arbiter.comfyui_idle_free_at() is not None and _marker().exists()
         assert await arbiter.free_comfyui() == [OWN, PEER]
         await _settle()
-        assert task.cancelled() and arbiter.comfyui_idle_free_at() is None and not _marker().exists()
+        assert (
+            task.cancelled() and arbiter.comfyui_idle_free_at() is None and not _marker().exists()
+        )
 
     run(go())
 

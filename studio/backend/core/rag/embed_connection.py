@@ -180,7 +180,6 @@ def _admit_attached_omlx(provider: dict):
         return None
     try:
         from core.inference.attached import arbiter
-
         if not arbiter.targets_omlx(provider_type, base_url):
             return None
     except Exception:  # noqa: BLE001 - arbitration is attached-engines plumbing; its absence is not an embedding error
@@ -212,7 +211,9 @@ class ConnectionEmbeddingBackend:
             if hold is not None:
                 hold.release()
 
-    def _post_to(self, client, provider: dict, model: str, texts: list[str]) -> tuple[list[list[float]], str]:
+    def _post_to(
+        self, client, provider: dict, model: str, texts: list[str]
+    ) -> tuple[list[list[float]], str]:
         from core.inference.external_provider import _append_provider_path
 
         client.set_header_context(None, model)

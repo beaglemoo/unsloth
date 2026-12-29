@@ -103,10 +103,6 @@ def test_omlx_streams_reasoning_and_carries_sampling():
     assert "answer" in joined
 
 
-
-
-
-
 @pytest.mark.parametrize("provider_type", ["omlx", "legacy"])
 def test_colon_and_slash_free_model_ids_pass_through_verbatim(provider_type):
     captured, _ = _stream(provider_type, "http://127.0.0.1:8843/v1", "swift-1.5-27b:medium")

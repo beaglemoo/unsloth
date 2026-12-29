@@ -188,6 +188,8 @@ jobs:
       - name: First update should be a no-op (prebuilt already validated)
         # The second run must take the "prebuilt up to date and validated" path.
         env:
+          # A non-editable fork install cannot discover the checkout through __file__.
+          STUDIO_LOCAL_REPO: ${{ github.workspace }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Withheld on PR: this step runs checked-out PR code; public GGUF still downloads.
           HF_TOKEN: ${{ github.event_name != 'pull_request' && secrets.HF_TOKEN || '' }}
@@ -208,6 +210,8 @@ jobs:
 
       - name: Second update must also be a no-op
         env:
+          # A non-editable fork install cannot discover the checkout through __file__.
+          STUDIO_LOCAL_REPO: ${{ github.workspace }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Withheld on PR: this step runs checked-out PR code; public GGUF still downloads.
           HF_TOKEN: ${{ github.event_name != 'pull_request' && secrets.HF_TOKEN || '' }}
@@ -269,6 +273,8 @@ jobs:
       - name: Update repairs an incomplete install
         # --local skips PyPI compare; see tests/studio/install/test_setup_fast_path_guard.py
         env:
+          # A non-editable fork install cannot discover the checkout through __file__.
+          STUDIO_LOCAL_REPO: ${{ github.workspace }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail

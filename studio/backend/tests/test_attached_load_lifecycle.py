@@ -1,4 +1,5 @@
 """Admission and proxy behavior without peer-engine holds."""
+
 import asyncio
 from unittest.mock import AsyncMock
 
@@ -10,7 +11,11 @@ from routes import inference
 
 
 def test_local_admission_failure_is_retryable(monkeypatch):
-    monkeypatch.setattr(arbiter, "free_for_local", AsyncMock(return_value = arbiter.ArbiterResult(error = "oMLX is still loading")))
+    monkeypatch.setattr(
+        arbiter,
+        "free_for_local",
+        AsyncMock(return_value = arbiter.ArbiterResult(error = "oMLX is still loading")),
+    )
     with pytest.raises(HTTPException) as error:
         asyncio.run(inference._admit_attached_local_load())
     assert error.value.status_code == 503
@@ -27,7 +32,11 @@ def test_local_admission_success_needs_no_hold(monkeypatch):
 
 
 def test_omlx_provider_admission_refusal_is_retryable(monkeypatch):
-    monkeypatch.setattr(arbiter, "before_omlx_use", AsyncMock(return_value = arbiter.ArbiterResult(error = "Studio is training")))
+    monkeypatch.setattr(
+        arbiter,
+        "before_omlx_use",
+        AsyncMock(return_value = arbiter.ArbiterResult(error = "Studio is training")),
+    )
     with pytest.raises(HTTPException) as error:
         asyncio.run(inference._admit_attached_omlx_provider("omlx", None))
     assert error.value.status_code == 503

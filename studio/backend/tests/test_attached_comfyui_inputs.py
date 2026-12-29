@@ -24,11 +24,17 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv(g.TEMPLATES_DIR_ENV, str(tmp_path / "templates"))
     monkeypatch.setenv("UNSLOTH_ENGINES_HOME", str(tmp_path / "engines"))
     monkeypatch.delenv("UNSLOTH_ENGINES_CONFIG", raising = False)
-    monkeypatch.setattr(inputs.os.path, "expanduser", lambda p: str(p).replace("~", str(tmp_path / "home"), 1))
+    monkeypatch.setattr(
+        inputs.os.path, "expanduser", lambda p: str(p).replace("~", str(tmp_path / "home"), 1)
+    )
     return tmp_path
 
 
-def encode(image: Image.Image, fmt = "PNG", **kwargs) -> bytes:
+def encode(
+    image: Image.Image,
+    fmt = "PNG",
+    **kwargs,
+) -> bytes:
     buf = io.BytesIO()
     image.save(buf, format = fmt, **kwargs)
     return buf.getvalue()
@@ -97,7 +103,11 @@ def test_a_text_to_image_template_takes_no_images():
 
 def test_data_url_and_raw_base64_both_decode():
     data = encode(Image.new("RGB", (40, 30), (10, 200, 30)))
-    for text in (f"data:image/png;base64,{b64(data)}", b64(data), f"  {b64(data)[:20]}\n{b64(data)[20:]} "):
+    for text in (
+        f"data:image/png;base64,{b64(data)}",
+        b64(data),
+        f"  {b64(data)[:20]}\n{b64(data)[20:]} ",
+    ):
         out = open_png(inputs.load_png(plan_for(data = text)))
         assert out.size == (40, 30) and out.mode == "RGB" and out.getpixel((1, 1)) == (10, 200, 30)
 
@@ -133,13 +143,17 @@ def test_an_image_over_4096_is_refused_before_it_is_decoded(monkeypatch):
     data = encode(Image.new("L", (5000, 10)))
     loads = []
     original = Image.Image.load
-    monkeypatch.setattr(Image.Image, "load", lambda self, *a, **k: loads.append(1) or original(self, *a, **k))
+    monkeypatch.setattr(
+        Image.Image, "load", lambda self, *a, **k: loads.append(1) or original(self, *a, **k)
+    )
     with pytest.raises(g.ComfyParamError, match = "at most 4096"):
         inputs.load_png(plan_for(data = b64(data)))
     assert loads == []
 
 
-@pytest.mark.parametrize("text", ["not base64 at all!!", "data:text/plain,hello", b64(b"plain bytes, not an image"), ""])
+@pytest.mark.parametrize(
+    "text", ["not base64 at all!!", "data:text/plain,hello", b64(b"plain bytes, not an image"), ""]
+)
 def test_garbage_is_a_param_error(text):
     with pytest.raises(g.ComfyParamError):
         inputs.load_png(plan_for(data = text))
@@ -149,7 +163,18 @@ def test_a_gallery_image_is_read_from_disk():
     from core.inference import image_gallery
 
     source = Image.new("RGB", (64, 32), (0, 0, 255))
-    record = image_gallery.save(source, {"prompt": "x", "width": 64, "height": 32, "steps": 1, "guidance": 1.0, "seed": 1, "created_at": 1.0})
+    record = image_gallery.save(
+        source,
+        {
+            "prompt": "x",
+            "width": 64,
+            "height": 32,
+            "steps": 1,
+            "guidance": 1.0,
+            "seed": 1,
+            "created_at": 1.0,
+        },
+    )
     out = open_png(inputs.load_png(plan_for(gallery_id = record["id"])))
     assert out.size == (64, 32) and out.getpixel((0, 0)) == (0, 0, 255)
     with pytest.raises(g.ComfyParamError, match = "no longer exists"):
@@ -179,13 +204,18 @@ def test_the_temp_dir_honours_the_config_override_and_tilde(tmp_path, monkeypatc
     assert inputs.temp_inputs_dir() == tmp_path / "home" / "elsewhere" / "temp" / "unsloth-inputs"
 
 
-@pytest.mark.parametrize("body", [None, "[comfyui]\nport = 1\n", "not toml [", '[comfyui]\ndata_dir = 5\n'])
+@pytest.mark.parametrize(
+    "body", [None, "[comfyui]\nport = 1\n", "not toml [", "[comfyui]\ndata_dir = 5\n"]
+)
 def test_the_temp_dir_falls_back_to_the_default(tmp_path, body):
     if body is not None:
         path = tmp_path / "engines" / "engines.toml"
         path.parent.mkdir(parents = True)
         path.write_text(body)
-    assert inputs.temp_inputs_dir() == tmp_path / "engines" / "comfyui-data" / "temp" / "unsloth-inputs"
+    assert (
+        inputs.temp_inputs_dir()
+        == tmp_path / "engines" / "comfyui-data" / "temp" / "unsloth-inputs"
+    )
 
 
 def stage(tmp_path):
@@ -202,7 +232,17 @@ def test_remove_inputs_only_deletes_studio_names_inside_the_folder(tmp_path):
         (directory / name).write_bytes(b"x")
     outside = tmp_path / "data" / "temp" / ("c" * 32 + "-image.png")
     outside.write_bytes(b"x")
-    inputs.remove_inputs([mine, mine2, "../" + outside.name, "keep.png", "g" * 32 + "-image.png", "gone" , "c" * 32 + "-image.png"])
+    inputs.remove_inputs(
+        [
+            mine,
+            mine2,
+            "../" + outside.name,
+            "keep.png",
+            "g" * 32 + "-image.png",
+            "gone",
+            "c" * 32 + "-image.png",
+        ]
+    )
     assert sorted(p.name for p in directory.iterdir()) == ["g" * 32 + "-image.png", "keep.png"]
     assert outside.exists()
     inputs.remove_inputs([mine])  # already gone: ignored
@@ -227,7 +267,12 @@ def test_remove_inputs_tolerates_a_missing_folder_and_os_errors(tmp_path, monkey
 
 def test_sweep_stale_removes_only_studio_names(tmp_path):
     directory = stage(tmp_path)
-    for name in ("a" * 32 + "-image.png", "b" * 32 + "-image_3.png", "photo.png", "a" * 32 + "-image_9.png"):
+    for name in (
+        "a" * 32 + "-image.png",
+        "b" * 32 + "-image_3.png",
+        "photo.png",
+        "a" * 32 + "-image_9.png",
+    ):
         (directory / name).write_bytes(b"x")
     (directory / ("c" * 32 + "-image.png.partial")).write_bytes(b"x")
     assert inputs.sweep_stale() == 2

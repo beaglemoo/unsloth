@@ -4107,7 +4107,11 @@ class _ToolLoopTimingTransport:
 
     @staticmethod
     def _number(value: Any) -> Optional[float]:
-        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        return (
+            float(value)
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            else None
+        )
 
     def _capture(self, line: Any) -> None:
         payload = self._payload(line)
@@ -13689,7 +13693,6 @@ def _loaded_slot_ident() -> Optional[str]:
     return npu_model.model_path if npu_model is not None else None
 
 
-
 def _worker_survived_failed_unload(backend) -> bool:
     survived = getattr(backend, "worker_holds_unreleased_memory", None)
     return bool(survived()) if callable(survived) else False
@@ -13706,11 +13709,14 @@ def _attached_local_memory_active() -> bool:
         # Routed to the primary: a task serving an extra slot would otherwise read that slot.
         llama = get_llama_cpp_backend()
         backend = _peek_inference_backend()
-        return bool(llama.is_active or chat_load_active()
-                    or getattr(backend, "_managed_engine", None) is not None
-                    or getattr(backend, "active_model_name", None)
-                    or tuple(getattr(backend, "loading_models", ()) or ())
-                    or _worker_survived_failed_unload(backend))
+        return bool(
+            llama.is_active
+            or chat_load_active()
+            or getattr(backend, "_managed_engine", None) is not None
+            or getattr(backend, "active_model_name", None)
+            or tuple(getattr(backend, "loading_models", ()) or ())
+            or _worker_survived_failed_unload(backend)
+        )
 
     return bool(
         model_slots.in_slot(None, primary_active)
@@ -13750,12 +13756,15 @@ async def _admit_attached_local_load(media_hold = None):
         else free_for_local("local_load")
     )
     if result.error:
-        raise HTTPException(status_code = 503, detail = result.error,
-                            headers = {"Retry-After": "15"})
+        raise HTTPException(status_code = 503, detail = result.error, headers = {"Retry-After": "15"})
     return result
 
 
-async def _admit_attached_omlx_provider(provider_type, base_url, hold = None) -> None:
+async def _admit_attached_omlx_provider(
+    provider_type,
+    base_url,
+    hold = None,
+) -> None:
     """Gate a provider request that reaches the attached oMLX, whatever connection named it.
 
     ``hold`` (an arbiter ``OmlxRequestHold``) is registered under the arbiter lock on admission, so a ComfyUI job or a
@@ -13766,8 +13775,7 @@ async def _admit_attached_omlx_provider(provider_type, base_url, hold = None) ->
         return
     result = await (before_omlx_use(hold) if hold is not None else before_omlx_use())
     if result.error:
-        raise HTTPException(status_code = 503, detail = result.error,
-                            headers = {"Retry-After": "15"})
+        raise HTTPException(status_code = 503, detail = result.error, headers = {"Retry-After": "15"})
 
 
 class _HeldStream:
@@ -27373,7 +27381,12 @@ def _refuse_decision_connection(provider_type: Optional[str], api_type: Optional
 
 
 @_holds_omlx
-async def _external_tts_speech(body: AudioSpeechRequest, request: Request, *, _omlx_hold = None) -> Response:
+async def _external_tts_speech(
+    body: AudioSpeechRequest,
+    request: Request,
+    *,
+    _omlx_hold = None,
+) -> Response:
     """Proxy CreateSpeech to a saved connection, so read-aloud skips the local model slot."""
     provider_id = (body.provider_id or "").strip()
     external_model = (body.model or "").strip()
@@ -54906,7 +54919,10 @@ def _external_edit_uploads(sources: list[str]) -> list[bytes]:
 
 @_holds_omlx
 async def _external_image_generation(
-    body: DiffusionGenerateRequest, request: Request, *, _omlx_hold = None
+    body: DiffusionGenerateRequest,
+    request: Request,
+    *,
+    _omlx_hold = None,
 ) -> DiffusionGenerateResponse:
     from core.inference import image_gallery
     from core.inference.llama_keepwarm import (

@@ -21,6 +21,7 @@ from __future__ import annotations
 import ast
 import functools
 import importlib
+import importlib.util
 import inspect
 import os
 import sys
@@ -87,12 +88,28 @@ def _load(fast_backbone_types = ()):
         "logger": _Logger(),
         "Version": __import__("packaging.version", fromlist = ["Version"]).Version,
         "importlib_version": __import__("importlib.metadata", fromlist = ["version"]).version,
+        "__name__": "unsloth.models.rl",
+        "__package__": "unsloth.models",
     }
+    # Found in sys.modules by full name, so the GPU-only unsloth package is never imported.
+    name = "unsloth.models._routing_replay"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, os.path.join(REPO_ROOT, "unsloth", "models", "_routing_replay.py")
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules[name] = module
     for node in ast.parse(src).body:
         is_constant = isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id.startswith("_ASYNC_GRPO_") for t in node.targets
         )
-        if is_constant or (isinstance(node, ast.FunctionDef) and node.name in NAMES):
+        # Load every module-level async helper, so a new helper used by the
+        # lifted patch cannot turn into a NameError in this isolated harness.
+        is_helper = isinstance(node, ast.FunctionDef) and (
+            node.name in NAMES or node.name.startswith("_async_grpo_")
+        )
+        if is_constant or is_helper:
             exec(compile(ast.Module([node], []), RL_SOURCE_PATH, "exec"), ns)
     assert all(n in ns for n in NAMES)
     replacements = os.path.join(REPO_ROOT, "unsloth", "models", "rl_replacements.py")

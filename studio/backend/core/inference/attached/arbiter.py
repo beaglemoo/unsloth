@@ -57,8 +57,16 @@ def _lock() -> asyncio.Lock:
     return lock
 
 
-def _record(reason: str, actions: list[str], in_flight_killed: int = 0) -> None:
-    _notices.append(dict(ts = time.time(), reason = reason, actions = list(actions), in_flight_killed = in_flight_killed))
+def _record(
+    reason: str,
+    actions: list[str],
+    in_flight_killed: int = 0,
+) -> None:
+    _notices.append(
+        dict(
+            ts = time.time(), reason = reason, actions = list(actions), in_flight_killed = in_flight_killed
+        )
+    )
 
 
 def recent_notices(since: float = 0) -> list[dict]:
@@ -103,7 +111,9 @@ async def _free_urls(urls: list[str], transport = None) -> list[str]:
 
 async def free_comfyui(*, transport = None) -> list[str]:
     """Free Studio's ComfyUI and its peers (StoryPress) where idle; returns the URLs freed. Failures never raise."""
-    own, peers = _comfyui_targets(get_config() if os.environ.get("STUDIO_COMFYUI_URL") is None else None)
+    own, peers = _comfyui_targets(
+        get_config() if os.environ.get("STUDIO_COMFYUI_URL") is None else None
+    )
     freed = await _free_urls([url for url in (own, *peers) if url], transport)
     if own and own in freed:
         # Nothing is left for a pending idle free to do, and the tray must stop counting down.
@@ -128,7 +138,12 @@ async def _comfyui_state(url: str, *, cached: bool = False) -> str:
     return state
 
 
-async def _comfyui_refusal(config: AttachedEnginesConfig, action: str, *, cached: bool = False) -> Optional[str]:
+async def _comfyui_refusal(
+    config: AttachedEnginesConfig,
+    action: str,
+    *,
+    cached: bool = False,
+) -> Optional[str]:
     """Why Studio must not proceed with ``action`` while ComfyUI runs: Studio's own ComfyUI or any configured peer
     (StoryPress) is generating, or did not answer its queue check. A busy server is never interrupted or freed."""
     own, peers = _comfyui_targets(config)
@@ -304,10 +319,15 @@ def omlx_holds() -> int:
     """How many oMLX requests hold a claim right now (leaked claims, old with a finished owner, are dropped with a warning)."""
     now = time.monotonic()
     with _omlx_holds_lock:
-        for hold in [h for h in _omlx_holds if now - h.since > _OMLX_HOLD_MAX_AGE_S and not h.owner_alive()]:
+        for hold in [
+            h for h in _omlx_holds if now - h.since > _OMLX_HOLD_MAX_AGE_S and not h.owner_alive()
+        ]:
             hold.active = False
             _omlx_holds.discard(hold)
-            logger.warning("Dropped an oMLX request claim held for over %d s by a finished owner.", int(_OMLX_HOLD_MAX_AGE_S))
+            logger.warning(
+                "Dropped an oMLX request claim held for over %d s by a finished owner.",
+                int(_OMLX_HOLD_MAX_AGE_S),
+            )
         return len(_omlx_holds)
 
 
@@ -370,7 +390,9 @@ _MEDIA_PROBE_TIMEOUT_S = 3.0
 _MEDIA_BUSY = "is busy loading or unloading an image or video model"
 # One worker and one probe in flight: a backend lock held through a long load can strand at most this thread,
 # never one per request, and the default executor the routes share is never used.
-_media_probe_pool = concurrent.futures.ThreadPoolExecutor(max_workers = 1, thread_name_prefix = "arbiter-media-probe")
+_media_probe_pool = concurrent.futures.ThreadPoolExecutor(
+    max_workers = 1, thread_name_prefix = "arbiter-media-probe"
+)
 _media_probe_future: Optional[concurrent.futures.Future] = None
 
 
@@ -409,7 +431,6 @@ def _training_active() -> bool:
 
 def _local_memory_active() -> bool:
     from routes.inference import _attached_local_memory_active
-
     return _attached_local_memory_active()
 
 
@@ -499,9 +520,7 @@ async def _admit(
             if not local and config.arbitrate_local_loads:
                 busy = _local_workload()
                 if busy:
-                    raise AttachedAdmissionError(
-                        f"Studio {busy}; finish or unload it to use oMLX."
-                    )
+                    raise AttachedAdmissionError(f"Studio {busy}; finish or unload it to use oMLX.")
                 media = await _media_resident_async()
                 if media:
                     raise AttachedAdmissionError(f"Studio {media}; unload it to use oMLX.")
@@ -510,7 +529,9 @@ async def _admit(
                     raise AttachedAdmissionError(f"Studio {stt}; finish or unload it to use oMLX.")
             if not local and config.arbitrate_comfyui:
                 if _comfyui_held():
-                    raise AttachedAdmissionError("Studio has a ComfyUI job starting; retry shortly to use oMLX.")
+                    raise AttachedAdmissionError(
+                        "Studio has a ComfyUI job starting; retry shortly to use oMLX."
+                    )
                 refusal = await _comfyui_refusal(config, "to use oMLX", cached = True)
                 if refusal:
                     raise AttachedAdmissionError(refusal)
@@ -574,7 +595,9 @@ def targets_omlx(provider_type: Optional[str], base_url: Optional[str]) -> bool:
     return target is not None and target == _origin(get_config().omlx_url)
 
 
-async def free_for_local(reason: Reason, *, media_hold: Optional[MediaHold] = None) -> ArbiterResult:
+async def free_for_local(
+    reason: Reason, *, media_hold: Optional[MediaHold] = None
+) -> ArbiterResult:
     """Admit local work. A Studio image or video load passes its ``MediaHold``, registered under the arbiter lock on
     success so oMLX is refused from this moment until the route releases it (or the backend reports the load)."""
     return await _admit(reason, local = True, media_hold = media_hold)
@@ -624,7 +647,9 @@ async def before_comfyui_job(hold: Optional[ComfyJobHold] = None) -> ArbiterResu
             busy = _local_workload() or await _media_resident_async()
             busy = busy or await _stt_blocker()
             if busy:
-                raise AttachedAdmissionError(f"Studio {busy}; finish or unload it to run a ComfyUI job.")
+                raise AttachedAdmissionError(
+                    f"Studio {busy}; finish or unload it to run a ComfyUI job."
+                )
             _, peers = _comfyui_targets(config)
             for peer in peers:
                 state = await _comfyui_state(peer)
@@ -735,7 +760,9 @@ def schedule_comfyui_idle_free() -> bool:
     config = get_config()
     if not config.enabled or not config.arbitrate_comfyui or config.comfyui_idle_free_s <= 0:
         return False
-    _idle_free = asyncio.get_running_loop().create_task(_idle_free_after(config.comfyui_idle_free_s))
+    _idle_free = asyncio.get_running_loop().create_task(
+        _idle_free_after(config.comfyui_idle_free_s)
+    )
     _publish_idle_deadline(time.time() + config.comfyui_idle_free_s)
     return True
 
@@ -757,7 +784,9 @@ def free_for_local_from_thread(reason: Reason, loop: asyncio.AbstractEventLoop) 
             return future.result(timeout = _THREAD_WAIT_S)
         except concurrent.futures.TimeoutError:
             future.cancel()
-            return ArbiterResult(skipped = "error", error = "Shared-memory admission timed out; training was blocked.")
+            return ArbiterResult(
+                skipped = "error", error = "Shared-memory admission timed out; training was blocked."
+            )
     except Exception as exc:
         return ArbiterResult(skipped = "error", error = f"Shared-memory admission failed: {exc}")
 
@@ -773,8 +802,7 @@ def remember_loop(loop: Optional[asyncio.AbstractEventLoop]) -> None:
 
 
 def before_omlx_use_from_thread(
-    hold: Optional[OmlxRequestHold] = None,
-    loop: Optional[asyncio.AbstractEventLoop] = None,
+    hold: Optional[OmlxRequestHold] = None, loop: Optional[asyncio.AbstractEventLoop] = None
 ) -> ArbiterResult:
     """``before_omlx_use`` for a blocking caller on a worker thread (RAG embeddings through a connection that targets oMLX).
 
@@ -787,7 +815,9 @@ def before_omlx_use_from_thread(
             return ArbiterResult(skipped = "disabled")
         loop = loop or _server_loop
         if loop is None or loop.is_closed():
-            return ArbiterResult(skipped = "error", error = "Memory admission is not running; retry shortly to use oMLX.")
+            return ArbiterResult(
+                skipped = "error", error = "Memory admission is not running; retry shortly to use oMLX."
+            )
         try:
             if asyncio.get_running_loop() is loop:
                 return ArbiterResult(
@@ -803,7 +833,10 @@ def before_omlx_use_from_thread(
             future.cancel()
             if hold is not None:
                 hold.release()
-            return ArbiterResult(skipped = "error", error = "Shared-memory admission timed out; retry shortly to use oMLX.")
+            return ArbiterResult(
+                skipped = "error",
+                error = "Shared-memory admission timed out; retry shortly to use oMLX.",
+            )
     except Exception as exc:
         if hold is not None:
             hold.release()

@@ -2199,7 +2199,6 @@ def cleanup_orphaned_runs() -> None:
 
 def list_scan_folders() -> list[dict]:
     from utils.scan_denylist import is_denied
-
     rows = _shared_read_rows(
         "SELECT id, path, created_at, recursive FROM scan_folders ORDER BY created_at", ()
     )

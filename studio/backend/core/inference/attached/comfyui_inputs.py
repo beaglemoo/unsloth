@@ -90,7 +90,9 @@ def _raw_bytes(plan: InputPlan) -> bytes:
         try:
             return path.read_bytes()
         except OSError as exc:
-            raise ComfyParamError(f"Gallery image {plan.gallery_id} could not be read: {exc.strerror or exc}") from exc
+            raise ComfyParamError(
+                f"Gallery image {plan.gallery_id} could not be read: {exc.strerror or exc}"
+            ) from exc
     text = (plan.data or "").strip()
     if text.startswith("data:"):
         header, comma, text = text.partition(",")
@@ -134,7 +136,8 @@ def load_png(plan: InputPlan) -> bytes:
         if longest > MAX_SIDE_OUT:
             scale = MAX_SIDE_OUT / longest
             image = image.resize(
-                (max(1, round(image.width * scale)), max(1, round(image.height * scale))), Image.Resampling.LANCZOS
+                (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
+                Image.Resampling.LANCZOS,
             )
         out = io.BytesIO()
         image.save(out, format = "PNG", compress_level = 1)
@@ -153,17 +156,26 @@ def temp_inputs_dir() -> Optional[Path]:
     (found like ``comfyui_jobs.configured_model_dirs`` does), default ``<engines home>/comfyui-data``
     (``~/.unsloth/engines/comfyui-data``; ``UNSLOTH_ENGINES_HOME`` moves it, as it moves the launcher's)."""
     try:
-        import tomllib
+        try:
+            import tomllib  # novermin -- Python 3.11; guarded fallback below
+        except ImportError:
+            import tomli as tomllib  # type: ignore[no-redef]
 
         from core.inference.attached.failures import engines_home
 
         data_dir: Any = None
         try:
             path = Path(os.environ.get("UNSLOTH_ENGINES_CONFIG") or engines_home() / "engines.toml")
-            data_dir = tomllib.loads(path.read_text(encoding = "utf-8")).get("comfyui", {}).get("data_dir")
+            data_dir = (
+                tomllib.loads(path.read_text(encoding = "utf-8")).get("comfyui", {}).get("data_dir")
+            )
         except Exception:  # noqa: BLE001 - no config means the default
             data_dir = None
-        base = Path(os.path.expanduser(data_dir)) if isinstance(data_dir, str) and data_dir.strip() else engines_home() / "comfyui-data"
+        base = (
+            Path(os.path.expanduser(data_dir))
+            if isinstance(data_dir, str) and data_dir.strip()
+            else engines_home() / "comfyui-data"
+        )
         return base / "temp" / SUBFOLDER
     except Exception as exc:  # noqa: BLE001 - e.g. no home directory
         logger.warning("Cannot locate ComfyUI's temp folder: %s", exc)

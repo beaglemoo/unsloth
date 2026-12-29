@@ -4,7 +4,6 @@
 """A later connection must refresh at the server's advertised token endpoint, not at <origin>/token."""
 
 import asyncio
-import time
 
 from mcp.client.auth import oauth2
 from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata, OAuthToken
@@ -35,7 +34,7 @@ async def _sign_in():
     )
     auth.context.oauth_metadata = _metadata()
     await auth.token_storage_adapter.set_tokens(
-        OAuthToken(access_token = "old", refresh_token = "r0", expires_in = 1)
+        OAuthToken(access_token = "old", refresh_token = "r0", expires_in = -1)
     )
 
 
@@ -55,8 +54,6 @@ def _studio(tmp_path, monkeypatch):
 def test_refresh_uses_the_discovered_token_endpoint(tmp_path, monkeypatch):
     _studio(tmp_path, monkeypatch)
     asyncio.run(_sign_in())
-    time.sleep(1.1)
-
     request = asyncio.run(_first_request_of_next_connection())
 
     assert str(request.url) == TOKEN_ENDPOINT

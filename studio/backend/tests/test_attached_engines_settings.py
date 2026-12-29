@@ -238,15 +238,21 @@ def test_invalid_comfyui_changes_are_rejected(changes):
         settings.set_config(**changes)
 
 
-@pytest.mark.parametrize("value,expected", [(-5, 0), (999999, 86400), (86400, 86400), ("45", 45), (12.0, 12)])
+@pytest.mark.parametrize(
+    "value,expected", [(-5, 0), (999999, 86400), (86400, 86400), ("45", 45), (12.0, 12)]
+)
 def test_idle_free_seconds_are_clamped(value, expected):
     assert settings.set_config(comfyui_idle_free_s = value).comfyui_idle_free_s == expected
 
 
 def test_comfyui_env_overrides_win_over_stored(monkeypatch):
-    settings.set_config(comfyui_url = "http://127.0.0.1:1111", comfyui_peer_urls = ["http://127.0.0.1:1"])
+    settings.set_config(
+        comfyui_url = "http://127.0.0.1:1111", comfyui_peer_urls = ["http://127.0.0.1:1"]
+    )
     monkeypatch.setenv(settings.COMFYUI_URL_ENV_VAR, "http://127.0.0.1:18844/")
-    monkeypatch.setenv(settings.COMFYUI_PEER_URLS_ENV_VAR, "http://127.0.0.1:18845, http://localhost:18846")
+    monkeypatch.setenv(
+        settings.COMFYUI_PEER_URLS_ENV_VAR, "http://127.0.0.1:18845, http://localhost:18846"
+    )
     settings._invalidate()
     config = settings.get_config()
     assert config.comfyui_url == "http://127.0.0.1:18844"
@@ -282,7 +288,10 @@ def test_corrupt_stored_comfyui_values_fall_back_per_field(stored_settings):
     }
     settings._invalidate()
     config = settings.get_config()
-    assert (config.comfyui_url, config.comfyui_peer_urls) == ("http://localhost:9", ("http://127.0.0.1:1",))
+    assert (config.comfyui_url, config.comfyui_peer_urls) == (
+        "http://localhost:9",
+        ("http://127.0.0.1:1",),
+    )
     assert config.arbitrate_comfyui is False and config.comfyui_idle_free_s == 86400
 
 
@@ -304,7 +313,6 @@ def test_settings_route_carries_the_comfyui_fields():
 
 def test_settings_route_rejects_a_non_loopback_comfyui_url_with_400():
     from fastapi import HTTPException
-
     with pytest.raises(HTTPException) as err:
         routes.update_attached_engines_settings(
             routes.AttachedEnginesPayload(comfyui_peer_urls = ["http://192.168.1.2:8188"]),

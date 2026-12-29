@@ -6266,8 +6266,12 @@ class GalleryImage(BaseModel):
     )
     created_at: float = Field(..., description = "Creation time (epoch seconds)")
     # Set on images made by an attached engine (the ComfyUI template that ran, with its sampler and scheduler).
-    engine: Optional[str] = Field(None, description = "Attached engine that produced it, e.g. comfyui")
-    comfyui_template: Optional[str] = Field(None, description = "ComfyUI template id that produced it")
+    engine: Optional[str] = Field(
+        None, description = "Attached engine that produced it, e.g. comfyui"
+    )
+    comfyui_template: Optional[str] = Field(
+        None, description = "ComfyUI template id that produced it"
+    )
     sampler: Optional[str] = Field(None, description = "ComfyUI sampler_name used")
     scheduler: Optional[str] = Field(None, description = "ComfyUI scheduler used")
     comfyui_inputs: Optional[dict[str, Optional[str]]] = Field(

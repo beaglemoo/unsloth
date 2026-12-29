@@ -144,6 +144,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KILL_AT_SECONDS: '1500'
         run: |
+          if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            export UNSLOTH_FORK_ALLOW_INSTALL_SH=1
+          fi
           # --local is required: without it the venv gets the PUBLISHED CLI and the probes cannot see the branch.
           bash .github/scripts/interrupt-install.sh \
             '${{ matrix.marker }}' logs/install.log -- --tauri --local
@@ -209,6 +212,9 @@ jobs:
         if: always() && steps.probe.outputs.verdict != 'HEALTHY'
         run: |
           set -o pipefail
+          if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            export UNSLOTH_FORK_ALLOW_INSTALL_SH=1
+          fi
           rc=0
           bash install.sh --tauri --local < /dev/null 2>&1 | tee logs/repair.log || rc=$?
           echo "repair exit: $rc"

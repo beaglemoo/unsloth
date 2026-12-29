@@ -114,7 +114,6 @@ def contains_sensitive_path_component(path: str) -> bool:
 
 def list_scan_folders() -> list[dict]:
     from utils.scan_denylist import is_denied
-
     conn = get_connection()
     try:
         rows = conn.execute(

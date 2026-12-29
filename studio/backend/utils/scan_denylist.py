@@ -35,7 +35,6 @@ def _existing_entries() -> list[str]:
     if config.enabled:
         # The attached engine's own folders are served by the engine; listing them again would offer a second, untuned copy.
         from utils.attached_engine_dirs import auto_denied_dirs
-
         raws.extend(auto_denied_dirs())
     entries: list[str] = []
     for raw in raws:

@@ -237,6 +237,7 @@ def capture(**kwargs):
 cli._studio_runtime_launch_guard = lambda **kwargs: contextlib.nullcontext()
 cli._studio_runtime_gate.consume_runtime_gate_handoff = lambda: False
 cli._studio_runtime_gate.ensure_managed_environment_is_idle = lambda root: None
+cli._fork_marker = lambda: None
 class Transaction(contextlib.nullcontext):
     def __enter__(self): return self
     def validate_launcher(self): pass

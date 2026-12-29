@@ -91,6 +91,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p logs
+          if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            export UNSLOTH_FORK_ALLOW_INSTALL_SH=1
+          fi
           # --local overlays the checkout, so the profiled server is this diff.
           if [ "${{ runner.os }}" = "Windows" ]; then
             pwsh -NoProfile -File ./install.ps1 --local 2>&1 | tee logs/install.log

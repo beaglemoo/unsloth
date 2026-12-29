@@ -370,6 +370,8 @@ jobs:
         # Runs even if the API phase failed; needs green PowerShell units and a clean API stop.
         if: ${{ !cancelled() && steps.install_unsloth.outcome == 'success' && steps.shim.outcome == 'success' && steps.api_stop.outcome == 'success' && steps.ps-uninstall-units.outcome == 'success' && steps.ps-modulepath-units.outcome == 'success' && steps.ps51-uninstall-guard.outcome == 'success' }}
         env:
+          # A non-editable fork install cannot discover the checkout through __file__.
+          STUDIO_LOCAL_REPO: ${{ github.workspace }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Withheld on PR: this step runs checked-out PR code; public GGUF still downloads.
           HF_TOKEN: ${{ github.event_name != 'pull_request' && secrets.HF_TOKEN || '' }}
@@ -419,6 +421,8 @@ jobs:
         id: update_second
         if: ${{ !cancelled() && steps.update_gguf_only.outcome == 'success' }}
         env:
+          # A non-editable fork install cannot discover the checkout through __file__.
+          STUDIO_LOCAL_REPO: ${{ github.workspace }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Withheld on PR: this step runs checked-out PR code; public GGUF still downloads.
           HF_TOKEN: ${{ github.event_name != 'pull_request' && secrets.HF_TOKEN || '' }}

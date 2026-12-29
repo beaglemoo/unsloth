@@ -61,7 +61,9 @@ class ComfyInputImage(BaseModel):
     @model_validator(mode = "after")
     def _exactly_one(self):
         if (self.data is None) == (self.gallery_id is None):
-            raise ValueError("Give either data or gallery_id for an input image, not both and not neither.")
+            raise ValueError(
+                "Give either data or gallery_id for an input image, not both and not neither."
+            )
         return self
 
 
@@ -93,14 +95,19 @@ class ComfyGenerateRequest(BaseModel):
 
     @model_validator(mode = "after")
     def _inputs_fit(self):
-        if sum(len(image.data or "") for image in self.input_images.values()) > MAX_TOTAL_INPUT_DATA_CHARS:
+        if (
+            sum(len(image.data or "") for image in self.input_images.values())
+            > MAX_TOTAL_INPUT_DATA_CHARS
+        ):
             raise ValueError("The input images are too large (128 MiB in total).")
         return self
 
 
 class ComfyGenerateResponse(BaseModel):
     images: list[GalleryImage]
-    actions: list[str] = Field(default_factory = list, description = "What admission did first, e.g. 'Unloaded oMLX: ...'")
+    actions: list[str] = Field(
+        default_factory = list, description = "What admission did first, e.g. 'Unloaded oMLX: ...'"
+    )
     prompt_id: str
     seed: int
 
@@ -108,7 +115,9 @@ class ComfyGenerateResponse(BaseModel):
 class ComfyProgressResponse(DiffusionGenerateProgressResponse):
     """The Images page progress shape plus the ComfyUI job's queue state."""
 
-    queue_position: Optional[int] = Field(None, description = "0 = running, N = N-th in ComfyUI's pending queue")
+    queue_position: Optional[int] = Field(
+        None, description = "0 = running, N = N-th in ComfyUI's pending queue"
+    )
     prompt_id: Optional[str] = None
     engine: str = "comfyui"
 
@@ -118,8 +127,15 @@ class ComfyImportRequest(BaseModel):
     graph: dict[str, Any]
 
 
-def _fail(status: int, detail: str, code: str, headers: Optional[dict] = None) -> HTTPException:
-    return HTTPException(status_code = status, detail = detail, headers = {"X-Comfy-Error": code, **(headers or {})})
+def _fail(
+    status: int,
+    detail: str,
+    code: str,
+    headers: Optional[dict] = None,
+) -> HTTPException:
+    return HTTPException(
+        status_code = status, detail = detail, headers = {"X-Comfy-Error": code, **(headers or {})}
+    )
 
 
 def _map_error(exc: Exception) -> HTTPException:
@@ -182,11 +198,26 @@ async def comfyui_templates():
 SAMPLERS_TTL_S = 60.0
 # Used while ComfyUI cannot be asked; the frontend keeps the same list for a backend that predates the route.
 FALLBACK_SAMPLERS = [
-    "euler", "euler_ancestral", "heun", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde",
-    "uni_pc", "lcm", "ddim",
+    "euler",
+    "euler_ancestral",
+    "heun",
+    "dpmpp_2m",
+    "dpmpp_2m_sde",
+    "dpmpp_sde",
+    "dpmpp_3m_sde",
+    "uni_pc",
+    "lcm",
+    "ddim",
 ]
 FALLBACK_SCHEDULERS = [
-    "simple", "normal", "karras", "exponential", "sgm_uniform", "beta", "ddim_uniform", "linear_quadratic",
+    "simple",
+    "normal",
+    "karras",
+    "exponential",
+    "sgm_uniform",
+    "beta",
+    "ddim_uniform",
+    "linear_quadratic",
 ]
 # (monotonic expiry, ComfyUI URL, samplers, schedulers) of the last live answer.
 _samplers_cache: Optional[tuple[float, str, list[str], list[str]]] = None
@@ -204,7 +235,11 @@ async def comfyui_samplers():
     try:
         samplers, schedulers = await _client().sampler_options()
     except ComfyuiError:
-        return {"samplers": FALLBACK_SAMPLERS, "schedulers": FALLBACK_SCHEDULERS, "source": "fallback"}
+        return {
+            "samplers": FALLBACK_SAMPLERS,
+            "schedulers": FALLBACK_SCHEDULERS,
+            "source": "fallback",
+        }
     _samplers_cache = (time.monotonic() + SAMPLERS_TTL_S, url, samplers, schedulers)
     return {"samplers": samplers, "schedulers": schedulers, "source": "comfyui"}
 
@@ -238,7 +273,11 @@ async def comfyui_import(body: ComfyImportRequest):
         template = await asyncio.to_thread(save_user_template, body.name, graph)
     except ComfyTemplateError as exc:
         raise _map_error(exc) from exc
-    return {"template": template.summary(), "slot_targets": template.slots, "checked_nodes": checked}
+    return {
+        "template": template.summary(),
+        "slot_targets": template.slots,
+        "checked_nodes": checked,
+    }
 
 
 @router.delete("/comfyui/templates/{template_id}")

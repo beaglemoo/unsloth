@@ -453,7 +453,9 @@ async def _connection_decide(
             ) from None
         if not isinstance(result, dict) or not isinstance(result.get("answers"), dict):
             raise _error(
-                502, "api_error", f"'{config['display_name']}' did not answer in the System One format."
+                502,
+                "api_error",
+                f"'{config['display_name']}' did not answer in the System One format.",
             )
         return result
     finally:

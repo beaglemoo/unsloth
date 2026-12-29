@@ -189,6 +189,7 @@ _novenv_out=$(
     cd "$(dirname "$SETUP_SH")" &&
     env -u XDG_DATA_HOME -u STUDIO_HOME \
         HOME="$_novenv_home" UNSLOTH_STUDIO_HOME="$_novenv_root" \
+        UNSLOTH_FORK_ALLOW_INSTALL_SH=1 \
         PATH="$_novenv_bin:$PATH" UNSLOTH_SKIP_NODE_INSTALL=1 SKIP_STUDIO_FRONTEND=1 \
         UNSLOTH_TAURI_MODE=0 bash "$SETUP_SH" 2>&1
 ) && _novenv_rc=0 || _novenv_rc=$?
@@ -216,6 +217,7 @@ _ord_out=$(
     cd "$(dirname "$SETUP_SH")" &&
     env -u XDG_DATA_HOME -u STUDIO_HOME \
         HOME="$_ord_home" UNSLOTH_STUDIO_HOME="$_ord_home/typo-not-a-real-dir" \
+        UNSLOTH_FORK_ALLOW_INSTALL_SH=1 \
         UNSLOTH_TAURI_MODE=0 bash "$SETUP_SH" 2>&1
 ) && _ord_rc=0 || _ord_rc=$?
 if [ "$_ord_rc" = 0 ]; then

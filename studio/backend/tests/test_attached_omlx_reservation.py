@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """An admitted oMLX request holds a reservation until it ends; competing admissions are refused meanwhile."""
+
 from __future__ import annotations
 
 import asyncio
@@ -125,7 +126,9 @@ def test_refusal_uses_the_oMLX_busy_message_and_becomes_a_retryable_503(studio):
 def test_a_refused_or_skipped_admission_registers_nothing(studio, monkeypatch):
     studio.training = True
     hold = arbiter.new_omlx_hold()
-    assert run(arbiter.before_omlx_use(hold)).error and not hold.active and arbiter.omlx_holds() == 0
+    assert (
+        run(arbiter.before_omlx_use(hold)).error and not hold.active and arbiter.omlx_holds() == 0
+    )
     studio.training = False
     studio.local = True
     assert run(arbiter.before_omlx_load(hold)).error and not hold.active
@@ -174,7 +177,9 @@ def test_concurrent_requests_share_and_the_competitor_waits_for_both(studio):
 def test_a_competitor_and_an_oMLX_admission_racing_never_both_win(studio):
     async def scenario():
         hold = arbiter.new_omlx_hold()
-        use, local = await asyncio.gather(arbiter.before_omlx_use(hold), arbiter.free_for_local("local_load"))
+        use, local = await asyncio.gather(
+            arbiter.before_omlx_use(hold), arbiter.free_for_local("local_load")
+        )
         # oMLX ran first (local refused) or the local load ran first (it unloaded the idle oMLX; no claim existed yet).
         assert use.error is None
         assert local.error is None or BUSY_MESSAGE in local.error
@@ -198,7 +203,9 @@ def test_a_leaked_reservation_is_ignored_and_logged(studio, monkeypatch):
     hold = admitted_hold()  # its owner task ended inside run() without a release: leaked
     assert arbiter.omlx_holds() == 1
     now[0] += arbiter._OMLX_HOLD_MAX_AGE_S + 1
-    assert run(arbiter.free_for_local("local_load")).error is None, "an expired claim must not wedge the arbiter"
+    assert (
+        run(arbiter.free_for_local("local_load")).error is None
+    ), "an expired claim must not wedge the arbiter"
     assert arbiter.omlx_holds() == 0 and not hold.active and warnings
 
 
@@ -280,7 +287,9 @@ def test_a_stream_repoints_the_owner_to_the_task_iterating_it(studio, monkeypatc
             await arbiter.before_omlx_use(hold)
             return inference._HeldStream(body(), hold)
 
-        stream = await asyncio.create_task(handler())  # the handler task is done; the claim is young
+        stream = await asyncio.create_task(
+            handler()
+        )  # the handler task is done; the claim is young
         proceed, iterating, ended = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
         async def respond():
@@ -299,8 +308,12 @@ def test_a_stream_repoints_the_owner_to_the_task_iterating_it(studio, monkeypatc
         await task
         assert ended.is_set()
         now[0] += arbiter._OMLX_HOLD_MAX_AGE_S + 1
-        assert arbiter.omlx_holds() == 0 and not hold.active, "a finished iterator that never released is leaked"
-        stream._hold = arbiter.new_omlx_hold()  # keep __del__ from touching the dropped claim's state
+        assert (
+            arbiter.omlx_holds() == 0 and not hold.active
+        ), "a finished iterator that never released is leaked"
+        stream._hold = (
+            arbiter.new_omlx_hold()
+        )  # keep __del__ from touching the dropped claim's state
         await stream._body.aclose()
 
     run(scenario())
@@ -324,7 +337,9 @@ def test_status_exposes_the_count(studio, monkeypatch):
     async def comfyui(config):
         return {}
 
-    monkeypatch.setattr(attached_engines, "get_config", lambda: replace(DEFAULT_CONFIG, enabled = True))
+    monkeypatch.setattr(
+        attached_engines, "get_config", lambda: replace(DEFAULT_CONFIG, enabled = True)
+    )
     monkeypatch.setattr(attached_engines, "_probe_omlx", omlx)
     monkeypatch.setattr(attached_engines, "_probe_comfyui", comfyui)
     assert run(attached_engines.attached_status())["omlx_request_holds"] == 1
@@ -353,7 +368,9 @@ def test_omlx_load_holds_the_claim_while_loading_and_releases_it(studio, monkeyp
     async def noop_free(*args, **kwargs):
         return []
 
-    monkeypatch.setattr(attached_engines, "get_config", lambda: replace(DEFAULT_CONFIG, enabled = True))
+    monkeypatch.setattr(
+        attached_engines, "get_config", lambda: replace(DEFAULT_CONFIG, enabled = True)
+    )
     monkeypatch.setattr(attached_engines, "_omlx", lambda config: Client())
     monkeypatch.setattr(attached_engines, "_resolve_omlx_dir", resolve)
     monkeypatch.setattr(arbiter, "free_comfyui", noop_free)
@@ -369,10 +386,18 @@ def test_omlx_load_holds_the_claim_while_loading_and_releases_it(studio, monkeyp
 
 def proxy_args(**fields):
     payload = ChatCompletionRequest(
-        messages = [{"role": "user", "content": "hi"}], external_model = "swift", provider_id = "userconn", **fields
+        messages = [{"role": "user", "content": "hi"}],
+        external_model = "swift",
+        provider_id = "userconn",
+        **fields,
     )
-    request = NS(scope = {}, state = NS(skip_api_monitor = True), headers = {},
-                 url = NS(path = "/v1/chat/completions"), is_disconnected = _never_disconnected)
+    request = NS(
+        scope = {},
+        state = NS(skip_api_monitor = True),
+        headers = {},
+        url = NS(path = "/v1/chat/completions"),
+        is_disconnected = _never_disconnected,
+    )
     return payload, request
 
 
@@ -398,10 +423,11 @@ def credentials(monkeypatch, studio):
 
 
 async def until(predicate, timeout = 5.0):
-    deadline = asyncio.get_running_loop().time() + timeout
-    while not predicate():
-        assert asyncio.get_running_loop().time() < deadline, "timed out"
-        await asyncio.sleep(0.005)
+    async def poll():
+        while not predicate():
+            await asyncio.sleep(0.005)
+
+    await asyncio.wait_for(poll(), timeout = timeout)
 
 
 def test_chat_proxy_holds_the_claim_across_a_delayed_dispatch_and_releases_on_failure(credentials):
@@ -501,7 +527,6 @@ def test_chat_proxy_streaming_keeps_the_claim_until_the_stream_ends(credentials,
         assert arbiter.omlx_holds() == 1
         await body.aclose()
         assert arbiter.omlx_holds() == 0
-
 
         # The generator's own finally releases too: an abandoned iterator is closed by the asyncgen finalizer,
         # never through the wrapper.
@@ -603,7 +628,6 @@ def test_wrapper_releases_when_a_stream_is_cancelled_mid_way(studio):
 
 def test_wrapper_releases_a_stream_that_is_dropped_unread(studio):
     import gc
-
     async def scenario():
         response = await held_handler(streaming(["a"]))()
         assert arbiter.omlx_holds() == 1
@@ -640,7 +664,9 @@ def test_wrapper_releases_a_non_streaming_response_and_a_raise(studio):
 
 def test_wrapper_leaves_other_streams_untouched(studio):
     async def handler(*, _omlx_hold = None):
-        await inference._admit_attached_omlx_provider("custom", "https://api.openai.com/v1", _omlx_hold)
+        await inference._admit_attached_omlx_provider(
+            "custom", "https://api.openai.com/v1", _omlx_hold
+        )
         return StreamingResponse(iter(["x"]))
 
     async def scenario():
@@ -669,9 +695,13 @@ def test_two_overlapping_streams_both_hold(studio):
 
 def saved_omlx():
     return {
-        "id": "userconn", "display_name": "My oMLX", "provider_type": "custom",
-        "base_url": "http://127.0.0.1:8843/v1", "is_enabled": True,
-        "api_type": "chat_completions", "reasoning_config": None,
+        "id": "userconn",
+        "display_name": "My oMLX",
+        "provider_type": "custom",
+        "base_url": "http://127.0.0.1:8843/v1",
+        "is_enabled": True,
+        "api_type": "chat_completions",
+        "reasoning_config": None,
     }
 
 
@@ -687,22 +717,26 @@ def stub_connection(monkeypatch, gate):
 
 def _speech():
     from models.inference import AudioSpeechRequest
-
     body = AudioSpeechRequest(input = "hi", model = "kokoro", voice = "af", provider_id = "userconn")
     return inference._external_tts_speech(body, NS(headers = {}, state = NS(), scope = {}))
 
 
 def _image():
     from models.inference import DiffusionGenerateRequest
-
     body = DiffusionGenerateRequest(prompt = "a fox", provider_id = "userconn", model = "flux")
     return inference._external_image_generation(body, NS(headers = {}, state = NS(), scope = {}))
 
 
 def _transcription():
     return inference._external_stt_transcription(
-        provider_id = "userconn", raw = b"RIFFxxxx", filename = "a.wav", content_type = "audio/wav",
-        model = "whisper", language = None, response_format = "json", encrypted_api_key = None,
+        provider_id = "userconn",
+        raw = b"RIFFxxxx",
+        filename = "a.wav",
+        content_type = "audio/wav",
+        model = "whisper",
+        language = None,
+        response_format = "json",
+        encrypted_api_key = None,
         request = NS(headers = {}, state = NS(), scope = {}),
     )
 
@@ -721,7 +755,9 @@ def test_non_chat_callers_release_after_a_credential_failure(studio, monkeypatch
 
 
 @pytest.mark.parametrize("call", [_speech, _image, _transcription], ids = ["tts", "image", "stt"])
-def test_non_chat_callers_hold_the_claim_across_the_gap_and_release_on_cancel(studio, monkeypatch, call):
+def test_non_chat_callers_hold_the_claim_across_the_gap_and_release_on_cancel(
+    studio, monkeypatch, call
+):
     gate = threading.Event()
     monkeypatch.setattr(inference.providers_db, "get_provider", lambda pid: saved_omlx())
 
@@ -751,8 +787,12 @@ def test_system_one_decision_holds_the_claim_and_releases(studio, monkeypatch, o
     from routes import systemone
 
     config = {
-        "provider_type": "custom", "base_url": "http://127.0.0.1:8843/v1", "is_enabled": True,
-        "api_type": "chat_completions", "display_name": "My oMLX", "models": ["m"],
+        "provider_type": "custom",
+        "base_url": "http://127.0.0.1:8843/v1",
+        "is_enabled": True,
+        "api_type": "chat_completions",
+        "display_name": "My oMLX",
+        "models": ["m"],
     }
     seen = []
     monkeypatch.setattr(systemone, "run_as", lambda owner, fn, *args: config)
@@ -764,7 +804,9 @@ def test_system_one_decision_holds_the_claim_and_releases(studio, monkeypatch, o
 
     async def key(provider_id, cfg):
         seen.append(arbiter.omlx_holds())
-        assert (await arbiter.before_comfyui_job()).error, "the gap before dispatch must hold the claim"
+        assert (
+            await arbiter.before_comfyui_job()
+        ).error, "the gap before dispatch must hold the claim"
         if outcome == "credential_failure":
             raise HTTPException(status_code = 409, detail = "changed")
         return "k"
@@ -773,7 +815,13 @@ def test_system_one_decision_holds_the_claim_and_releases(studio, monkeypatch, o
         def __init__(self, *args, **kwargs):
             pass
 
-        async def create_decision(self, model, state, questions, images = None):
+        async def create_decision(
+            self,
+            model,
+            state,
+            questions,
+            images = None,
+        ):
             seen.append(arbiter.omlx_holds())
             if outcome == "upstream_failure":
                 raise httpx.ConnectError("down")
@@ -784,7 +832,9 @@ def test_system_one_decision_holds_the_claim_and_releases(studio, monkeypatch, o
     monkeypatch.setattr(systemone, "ExternalProviderClient", Client)
 
     async def decide():
-        return await systemone._connection_decide(systemone.catalog.Connection("c", "m"), "state", {})
+        return await systemone._connection_decide(
+            systemone.catalog.Connection("c", "m"), "state", {}
+        )
 
     if outcome == "ok":
         assert run(decide()) == {"answers": {}}
@@ -800,8 +850,12 @@ def test_system_one_decision_passes_saved_headers_to_the_held_client(studio, mon
     from routes import systemone
 
     config = {
-        "provider_type": "custom", "base_url": "http://127.0.0.1:8843/v1", "is_enabled": True,
-        "api_type": "chat_completions", "display_name": "My oMLX", "models": ["m"],
+        "provider_type": "custom",
+        "base_url": "http://127.0.0.1:8843/v1",
+        "is_enabled": True,
+        "api_type": "chat_completions",
+        "display_name": "My oMLX",
+        "models": ["m"],
         "extra_headers": headers,
     }
     built = []
@@ -820,14 +874,20 @@ def test_system_one_decision_passes_saved_headers_to_the_held_client(studio, mon
         def __init__(self, *args, **kwargs):
             built.append((args, kwargs, arbiter.omlx_holds()))
 
-        async def create_decision(self, model, state, questions, images = None):
+        async def create_decision(
+            self,
+            model,
+            state,
+            questions,
+            images = None,
+        ):
             return {"answers": {}}
 
     monkeypatch.setattr(systemone, "arun_as", arun_as)
     monkeypatch.setattr(systemone, "_connection_key", key)
     monkeypatch.setattr(systemone, "ExternalProviderClient", Client)
     run(systemone._connection_decide(systemone.catalog.Connection("c", "m"), "state", {}))
-    (args, kwargs, holds), = built
+    ((args, kwargs, holds),) = built
     assert holds == 1 and arbiter.omlx_holds() == 0
     assert kwargs == ({"extra_headers": headers} if headers else {})
 
@@ -837,8 +897,12 @@ def test_system_one_refusal_registers_no_claim(studio, monkeypatch):
 
     studio.training = True
     config = {
-        "provider_type": "omlx", "base_url": "http://127.0.0.1:8843/v1", "is_enabled": True,
-        "api_type": "chat_completions", "display_name": "oMLX", "models": ["m"],
+        "provider_type": "omlx",
+        "base_url": "http://127.0.0.1:8843/v1",
+        "is_enabled": True,
+        "api_type": "chat_completions",
+        "display_name": "oMLX",
+        "models": ["m"],
     }
     monkeypatch.setattr(systemone, "run_as", lambda owner, fn, *args: config)
     monkeypatch.setattr(systemone.catalog, "decision_models", lambda cfg: ["m"])

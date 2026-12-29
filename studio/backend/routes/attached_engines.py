@@ -44,6 +44,7 @@ MIN_CONTEXT = 4096
 # The model folders the ComfyUI panel lists.
 COMFYUI_MODEL_FOLDERS = ("diffusion_models", "checkpoints", "text_encoders", "vae", "loras")
 
+
 class OmlxModelRequest(BaseModel):
     model_id: str = Field(min_length = 1, max_length = 512)
 
@@ -210,11 +211,7 @@ async def _delete_row(row_id: str) -> bool:
 
 
 async def _delete_rows() -> list[str]:
-    return [
-        row_id
-        for row_id in (ATTACHED_OMLX_ID, LEGACY_DS4_ROW_ID)
-        if await _delete_row(row_id)
-    ]
+    return [row_id for row_id in (ATTACHED_OMLX_ID, LEGACY_DS4_ROW_ID) if await _delete_row(row_id)]
 
 
 @router.post("/sync")
@@ -270,7 +267,6 @@ async def _admit_omlx_use(admit = None, hold = None):
             headers = {"Retry-After": "15"},
         ) from exc
     return result
-
 
 
 @_gated.post("/omlx/load")
@@ -343,7 +339,9 @@ async def omlx_unload(body: OmlxModelRequest):
     try:
         await client.unload(dir_id)
     except AttachedEngineBusy as exc:
-        raise HTTPException(status_code = 503, detail = str(exc), headers = {"Retry-After": "15"}) from exc
+        raise HTTPException(
+            status_code = 503, detail = str(exc), headers = {"Retry-After": "15"}
+        ) from exc
     except AttachedEngineError as exc:
         raise HTTPException(status_code = 502, detail = str(exc)) from exc
     return {"unloaded": dir_id}
@@ -354,7 +352,9 @@ async def omlx_unload_all():
     try:
         return {"unloaded": await _omlx(get_config()).unload_all()}
     except AttachedEngineBusy as exc:
-        raise HTTPException(status_code = 503, detail = str(exc), headers = {"Retry-After": "15"}) from exc
+        raise HTTPException(
+            status_code = 503, detail = str(exc), headers = {"Retry-After": "15"}
+        ) from exc
 
 
 @_gated.post("/prepare")
@@ -365,7 +365,6 @@ async def prepare(body: PrepareRequest):
         "actions": list(result.actions),
         "in_flight_killed": result.in_flight_killed,
     }
-
 
 
 def _comfyui_unreachable(exc: Exception) -> HTTPException:
@@ -409,7 +408,10 @@ async def comfyui_queue():
             for prompt_id in ids
         ]
 
-    return {"running": rows(queue.running_ids, "running"), "pending": rows(queue.pending_ids, "pending")}
+    return {
+        "running": rows(queue.running_ids, "running"),
+        "pending": rows(queue.pending_ids, "pending"),
+    }
 
 
 @_gated.post("/comfyui/queue/cancel")

@@ -5,6 +5,7 @@ A media backend clears its loaded and loading state before it joins the builder,
 memory, and a failed chat unload clears ``active_model_name`` while its worker lives on. In both windows the memory is
 not free yet, so oMLX and ComfyUI must keep getting the retryable 503.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -54,7 +55,9 @@ def world(monkeypatch):
     monkeypatch.setattr(arbiter, "get_config", lambda: config)
     monkeypatch.setattr(arbiter, "_training_active", lambda: False)
     monkeypatch.setattr(arbiter, "_stt_blocker", _no_blocker)
-    monkeypatch.setattr(inf_mod, "get_llama_cpp_backend", lambda: NS(is_active = False, is_loaded = False))
+    monkeypatch.setattr(
+        inf_mod, "get_llama_cpp_backend", lambda: NS(is_active = False, is_loaded = False)
+    )
     monkeypatch.setattr(llama_mod, "chat_load_active", lambda: False)
     monkeypatch.setattr(model_slots, "slots", [])
     monkeypatch.setattr(model_slots, "stuck", [])
@@ -127,7 +130,9 @@ def test_mlx_image_unload_blocks_admission_until_the_builder_is_joined_and_memor
         ("_backend", "_teardown_waiters"),
     ],
 )
-def test_other_media_backends_block_admission_while_their_teardown_counter_is_up(world, attribute, counter):
+def test_other_media_backends_block_admission_while_their_teardown_counter_is_up(
+    world, attribute, counter
+):
     backend = NS(**{counter: 0}, status = lambda: {"loaded": False}, loading_repo_ids = lambda: ())
     world.stubs[attribute].__dict__[attribute] = backend
     _admit().require_clear()
@@ -176,7 +181,6 @@ class _BrokenQueue:
 
     def get(self, *_a, **_k):
         import queue
-
         raise queue.Empty
 
     get_nowait = get
@@ -219,7 +223,9 @@ def test_a_failed_chat_unload_keeps_oMLX_out_until_the_worker_is_gone(world, orc
     _admit().require_clear()
 
 
-def test_a_worker_kept_alive_after_a_successful_unload_does_not_block_oMLX(world, orchestrator, monkeypatch):
+def test_a_worker_kept_alive_after_a_successful_unload_does_not_block_oMLX(
+    world, orchestrator, monkeypatch
+):
     import routes.inference as inf_mod
 
     # The unload command is acknowledged; the worker stays up idle (for example a sidecar keeps it).
@@ -310,7 +316,9 @@ def _assert_admission_refused(world):
     assert "local model loaded" in (asyncio.run(arbiter.before_comfyui_job()).error or "")
 
 
-@pytest.mark.parametrize("narrow", [_failing_narrow, _declined_narrow], ids = ["failed-load", "narrow-fallback"])
+@pytest.mark.parametrize(
+    "narrow", [_failing_narrow, _declined_narrow], ids = ["failed-load", "narrow-fallback"]
+)
 def test_a_failed_load_that_cannot_stop_the_worker_keeps_oMLX_and_ComfyUI_out(
     world, stubborn, monkeypatch, narrow
 ):
@@ -363,7 +371,9 @@ def test_a_successful_failed_load_cleanup_leaves_admission_open(world, orchestra
     """No behaviour change when the shutdown works: the worker exits on terminate."""
     import utils.process_lifetime as lifetime
 
-    monkeypatch.setattr(lifetime, "terminate_pid", lambda *_a, **_k: setattr(orchestrator._proc, "alive", False))
+    monkeypatch.setattr(
+        lifetime, "terminate_pid", lambda *_a, **_k: setattr(orchestrator._proc, "alive", False)
+    )
     orchestrator._proc.exitcode = 0
     orchestrator._proc.sentinel = None
     _prepare_load(orchestrator, monkeypatch, _failing_narrow)
