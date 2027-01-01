@@ -2786,7 +2786,6 @@ def test_generated_config_has_omlx_and_comfyui():
         "PYTORCH_ENABLE_MPS_FALLBACK": "1",
         "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.5",
         "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8",
-        "ASFP8_DISABLE": "attn_router_mps,attention_backend,flash_attn_mtl",
         "ASFP8_AUTOFIX": "0",
     }
     assert comfy["model_dirs"] == ["~/Models/comfyui"]
@@ -2866,7 +2865,7 @@ def test_an_existing_comfyui_section_is_left_untouched(home, text):
 OLD_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline"]'
 CACHE_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--cache-none"]'
 NEW_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--disable-all-custom-nodes", "--whitelist-custom-nodes", "ComfyUI-AppleSilicon-Optimized", "--offline", "--cache-none"]'
-PACK_ENV = 'ASFP8_DISABLE = "attn_router_mps,attention_backend,flash_attn_mtl"\nASFP8_AUTOFIX = "0"\n'
+PACK_ENV = 'ASFP8_AUTOFIX = "0"\n'
 
 
 def test_an_old_generated_comfyui_section_gets_cache_none_and_the_watermarks_in_one_backup(home):
@@ -2890,7 +2889,6 @@ def test_an_old_generated_comfyui_section_gets_cache_none_and_the_watermarks_in_
         "PYTORCH_ENABLE_MPS_FALLBACK": "1",
         "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.5",
         "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8",
-        "ASFP8_DISABLE": "attn_router_mps,attention_backend,flash_attn_mtl",
         "ASFP8_AUTOFIX": "0",
     }
     backups = list(home.glob("engines.toml.bak-*"))
@@ -2911,7 +2909,6 @@ def test_the_previous_generated_args_switch_to_the_mac_pack_and_keep_user_env(ho
     data = tomllib.loads(config.read_text())["comfyui"]
     assert f"{NEW_ARGS}\n" in config.read_text()
     assert data["env"]["MINE"] == "1" and data["env"]["ASFP8_AUTOFIX"] == "1"
-    assert data["env"]["ASFP8_DISABLE"].startswith("attn_router_mps")
     before = config.read_text()
     assert "nothing to migrate" in build_fn(home, "migrate_config").stdout
     assert config.read_text() == before

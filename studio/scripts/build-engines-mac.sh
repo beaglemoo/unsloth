@@ -617,11 +617,10 @@ WATERMARK_NOTE = [
     "# (added by the engines.toml migration; see comfyui-edit-memory-diag.md).",
 ]
 MAC_PACK_ENV = [
-    ("ASFP8_DISABLE", '"attn_router_mps,attention_backend,flash_attn_mtl"'),
     ("ASFP8_AUTOFIX", '"0"'),
 ]
 MAC_PACK_NOTE = [
-    "# Mac pack: keep ComfyUI's own attention (same pictures per seed) and never install packages at start.",
+    "# Mac pack: never install packages at start, the build does that.",
 ]
 
 if has_comfyui():
