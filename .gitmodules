@@ -7,3 +7,8 @@
 	url = https://github.com/Comfy-Org/ComfyUI.git
 	branch = master
 	shallow = true
+[submodule "studio/engines/comfyui-mac-pack"]
+	path = studio/engines/comfyui-mac-pack
+	url = https://github.com/luix93/ComfyUI-AppleSilicon-Optimized.git
+	branch = main
+	shallow = true

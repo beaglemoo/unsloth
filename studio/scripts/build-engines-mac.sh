@@ -9,6 +9,9 @@
 #                       swap unit. ComfyUI is not a pip package, so nothing installs the tree itself.
 #                       studio/engines/comfyui-patches/*.patch are applied to that exported src/ (never
 #                       the submodule); their hash is part of the comfyui marker.
+#                       mac-pack/ is an exported copy of studio/engines/comfyui-mac-pack, the Apple
+#                       Silicon custom node, linked into comfyui-data/custom_nodes. Its commit is part
+#                       of the marker too, so it swaps and rolls back with the venv.
 #   2. Write ~/.unsloth/engines/engines.toml if it is missing. An existing one is kept, but an
 #      old generated file is migrated (see --migrate-config).
 #
@@ -91,10 +94,12 @@ EXTERNAL_OMLX="${UNSLOTH_EXTERNAL_OMLX:-0}"
 
 # Submodules that are initialised, pin-checked and built. UNSLOTH_BUILD_COMFYUI=0 drops comfyui.
 [ "$EXTERNAL_OMLX" = 1 ] && ENGINE_SUBMODULES=() || ENGINE_SUBMODULES=(omlx)
-[ "$BUILD_COMFYUI" = 0 ] || ENGINE_SUBMODULES+=(comfyui)
+[ "$BUILD_COMFYUI" = 0 ] || ENGINE_SUBMODULES+=(comfyui comfyui-mac-pack)
 
 OMLX_COMMIT=""
 COMFYUI_COMMIT=""
+MAC_PACK_COMMIT=""
+MAC_PACK_NAME="ComfyUI-AppleSilicon-Optimized"  # the folder name engines.toml whitelists
 
 log() { printf '[engines] %s\n' "$*"; }
 die() { printf '[engines] error: %s\n' "$*" >&2; exit 1; }
@@ -116,7 +121,7 @@ init_submodules() {
   for sub in "${ENGINE_SUBMODULES[@]}"; do
     if ! [ -f "$ENGINES_SRC/$sub/.git" ] && ! [ -d "$ENGINES_SRC/$sub/.git" ]; then
       log "initialising submodule studio/engines/$sub"
-      depth=(); [ "$sub" != comfyui ] || depth=(--depth 1)
+      depth=(); [ "$sub" = omlx ] || depth=(--depth 1)
       git -C "$REPO" submodule update --init ${depth[@]+"${depth[@]}"} "studio/engines/$sub"
     fi
   done
@@ -125,6 +130,7 @@ init_submodules() {
   fi
   if [ "$BUILD_COMFYUI" != 0 ]; then
     COMFYUI_COMMIT="$(git -C "$ENGINES_SRC/comfyui" rev-parse HEAD)"
+    MAC_PACK_COMMIT="$(git -C "$ENGINES_SRC/comfyui-mac-pack" rev-parse HEAD)"
   fi
 }
 
@@ -314,29 +320,68 @@ stage_omlx() {
 
 # Import check, then the smoke test ComfyUI ships for CI: --quick-test-for-ci initialises every
 # node and exits before binding a port. Run from src/ like the helper does, with a scratch data dir.
+# With the Mac pack it runs on MPS with only that node allowed, because a failed custom node import
+# is just a log line to ComfyUI. First start compiles Metal kernels, which takes about a minute.
 validate_comfyui() { # <venv dir>
   "$1/bin/python" -c "import torch, torchvision, safetensors, aiohttp; assert torch.backends.mps.is_available(), 'MPS unavailable'; print('torch', torch.__version__)"
   mkdir -p "$BUILD_ROOT/comfyui-smoke"
   local rc=0
-  python3 - "$1" "$BUILD_ROOT/comfyui-smoke" <<'PY' || rc=$?
-import subprocess, sys
-venv, smoke = sys.argv[1:3]
+  python3 - "$1" "$BUILD_ROOT/comfyui-smoke" "$MAC_PACK_NAME" <<'PY' || rc=$?
+import os, subprocess, sys
+venv, smoke, pack = sys.argv[1:4]
+cmd = [f"{venv}/bin/python", "main.py", "--quick-test-for-ci", "--base-directory", smoke,
+       "--disable-all-custom-nodes"]
+has_pack = os.path.isdir(f"{venv}/mac-pack")
+if has_pack:
+    os.makedirs(f"{smoke}/custom_nodes", exist_ok=True)
+    os.symlink(f"{venv}/mac-pack", f"{smoke}/custom_nodes/{pack}")
+    cmd += ["--whitelist-custom-nodes", pack]
+else:
+    cmd.append("--cpu")
 try:
-    run = subprocess.run(
-        [f"{venv}/bin/python", "main.py", "--quick-test-for-ci", "--base-directory", smoke,
-         "--disable-all-custom-nodes", "--cpu"],
-        cwd=f"{venv}/src", timeout=300, capture_output=True, text=True,
-    )
+    run = subprocess.run(cmd, cwd=f"{venv}/src", timeout=300, capture_output=True, text=True,
+                         env={**os.environ, "ASFP8_AUTOFIX": "0"})
 except subprocess.TimeoutExpired:
     print("ComfyUI smoke test timed out after 300 s", file=sys.stderr)
     sys.exit(1)
+out = run.stdout + run.stderr
 if run.returncode != 0:
-    print((run.stdout + run.stderr)[-3000:], file=sys.stderr)
+    print(out[-3000:], file=sys.stderr)
     sys.exit(1)
+if has_pack:
+    bad = [l for l in out.splitlines()
+           if "IMPORT FAILED" in l or "NATIVE METAL KERNELS DISABLED" in l or "is not a checked build" in l
+           or ("[AppleSilicon-Optimized] patch " in l and " failed: " in l)]
+    if bad or "[AppleSilicon-Optimized] ASFP8_NATIVE=1" not in out:
+        print("the Mac pack did not load cleanly:\n" + "\n".join(bad or [out[-3000:]]), file=sys.stderr)
+        sys.exit(1)
 PY
   # the scratch data dir (db, temp, user) is only for this check
   rm -rf "$BUILD_ROOT/comfyui-smoke"
   return "$rc"
+}
+
+# The Mac pack checks its PyTorch build and dependencies at start and would install what is missing.
+# They are pinned in comfyui-constraints.txt, so --check must pass here; the second call only records that.
+install_mac_pack() { # <venv dir>
+  export_tree "$ENGINES_SRC/comfyui-mac-pack" "$1/mac-pack"
+  pip_install "$1" -r "$1/mac-pack/requirements.txt" -c "$ENGINES_SRC/comfyui-constraints.txt" \
+    >"$BUILD_ROOT/comfyui-mac-pack-install.log" 2>&1 \
+    || { tail -n 30 "$BUILD_ROOT/comfyui-mac-pack-install.log" >&2; die "Mac pack dependencies failed to install"; }
+  "$1/bin/python" "$1/mac-pack/install.py" --check \
+    || die "the Mac pack does not accept the pinned PyTorch build; check comfyui-constraints.txt against its dev/tested_runtime.json"
+  "$1/bin/python" "$1/mac-pack/install.py"
+}
+
+# ComfyUI loads custom nodes from its data dir. The link goes through the live path, so a swap or a
+# rollback switches the pack with the venv.
+link_mac_pack() {
+  local nodes="$ENGINES_HOME/comfyui-data/custom_nodes"
+  mkdir -p "$nodes"
+  if [ -e "$nodes/$MAC_PACK_NAME" ] && [ ! -L "$nodes/$MAC_PACK_NAME" ]; then
+    die "$nodes/$MAC_PACK_NAME is a separate copy of the Mac pack; move it away first"
+  fi
+  ln -sfn "$ENGINES_HOME/comfyui/mac-pack" "$nodes/$MAC_PACK_NAME"
 }
 
 # The swap unit is the whole <ENGINES_HOME>/comfyui dir: the venv AND src/ (an exported copy of the
@@ -344,7 +389,7 @@ PY
 stage_comfyui() {
   local venv="$ENGINES_HOME/comfyui" new="$ENGINES_HOME/comfyui.new"
   local constraints="$ENGINES_SRC/comfyui-constraints.txt"
-  local want="$COMFYUI_COMMIT:py$COMFYUI_PYTHON:constraints-$(shasum -a 256 "$constraints" | cut -c1-12)$(comfyui_patches_key)"
+  local want="$COMFYUI_COMMIT:py$COMFYUI_PYTHON:constraints-$(shasum -a 256 "$constraints" | cut -c1-12)$(comfyui_patches_key)${MAC_PACK_COMMIT:+:macpack-${MAC_PACK_COMMIT:0:12}}"
   if [ "$FORCE" = 0 ] && [ "$(marker_get comfyui)" = "$want" ] && [ -x "$venv/bin/python" ]; then
     log "comfyui venv: up to date ($COMFYUI_COMMIT)"
     discard_stale_staged "$new"
@@ -360,6 +405,10 @@ stage_comfyui() {
   apply_comfyui_patches "$new/src"
   pip_install "$new" -r "$new/src/requirements.txt" -c "$constraints" >"$BUILD_ROOT/comfyui-install.log" 2>&1 \
     || { tail -n 30 "$BUILD_ROOT/comfyui-install.log" >&2; die "comfyui install failed (log: $BUILD_ROOT/comfyui-install.log)"; }
+  if [ -n "$MAC_PACK_COMMIT" ]; then
+    install_mac_pack "$new"
+    link_mac_pack
+  fi
   validate_comfyui "$new"
   record_staged "$new" comfyui "$want"
 }

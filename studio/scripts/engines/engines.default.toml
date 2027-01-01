@@ -32,9 +32,10 @@ data_dir = "~/.unsloth/engines/comfyui-data"
 # Read-only shared weights, written into extra_model_paths.unsloth.yaml at every start. This is the
 # central model folder, shared with StoryPress's ComfyUI (ComfyUI layout: diffusion_models, text_encoders, vae, loras).
 model_dirs = ["~/Models/comfyui"]
-# The StoryPress-tested Apple Silicon flags plus no custom nodes and no internet for the web UI.
+# The StoryPress-tested Apple Silicon flags, no internet for the web UI, and no custom nodes except the
+# Mac pack (studio/engines/comfyui-mac-pack). Images and meshes decode on the GPU: the pack's 3D fixes need it.
 # --cache-none drops cached node outputs after each job so image-edit jobs do not keep growing.
-extra_args = ["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--cache-none"]
+extra_args = ["--lowvram", "--disable-smart-memory", "--disable-all-custom-nodes", "--whitelist-custom-nodes", "ComfyUI-AppleSilicon-Optimized", "--offline", "--cache-none"]
 
 [comfyui.env]
 PYTORCH_ENABLE_MPS_FALLBACK = "1"
@@ -43,3 +44,7 @@ PYTORCH_ENABLE_MPS_FALLBACK = "1"
 # at 0.8 instead of letting macOS swap or kill the process. See comfyui-edit-memory-diag.md.
 PYTORCH_MPS_LOW_WATERMARK_RATIO = "0.5"
 PYTORCH_MPS_HIGH_WATERMARK_RATIO = "0.8"
+# The pack's attention code gave a different picture for the same seed and no extra speed, so it is off.
+ASFP8_DISABLE = "attn_router_mps,attention_backend,flash_attn_mtl"
+# The build installs everything the pack needs. It must not install packages itself at start.
+ASFP8_AUTOFIX = "0"

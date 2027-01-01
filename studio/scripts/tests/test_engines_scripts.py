@@ -763,7 +763,7 @@ def git(cwd, *args):
 @pytest.fixture
 def repo_with_submodules(tmp_path):
     subs = tmp_path / "subs"
-    for name in ("omlx", "comfyui"):
+    for name in ("omlx", "comfyui", "comfyui-mac-pack"):
         d = subs / name
         d.mkdir(parents = True)
         git(d, "init", "-q", "-b", "main")
@@ -773,7 +773,7 @@ def repo_with_submodules(tmp_path):
     repo = tmp_path / "repo"
     (repo / "studio" / "engines").mkdir(parents = True)
     git(repo, "init", "-q", "-b", "main")
-    for name in ("omlx", "comfyui"):
+    for name in ("omlx", "comfyui", "comfyui-mac-pack"):
         git(repo, "submodule", "add", "-q", str(subs / name), f"studio/engines/{name}")
     git(repo, "commit", "-q", "-m", "pin")
     return repo
@@ -858,7 +858,9 @@ def test_init_submodules_initialises_and_reads_both_commits(repo_with_submodules
 
 
 def test_the_submodule_list_follows_unsloth_build_comfyui(home):
-    assert build_fn(home, 'echo "${ENGINE_SUBMODULES[*]}"').stdout.strip() == "omlx comfyui"
+    assert build_fn(home, 'echo "${ENGINE_SUBMODULES[*]}"').stdout.strip() == (
+        "omlx comfyui comfyui-mac-pack"
+    )
     assert (
         build_fn(home, 'echo "${ENGINE_SUBMODULES[*]}"', UNSLOTH_BUILD_COMFYUI = "0").stdout.strip()
         == "omlx"
@@ -2107,6 +2109,79 @@ def test_comfyui_patches_apply_in_sorted_order(home, patch_rig):
     assert (home / "comfyui.new" / "src" / "comfy" / "ops.py").read_text() == "a\nC\nc\n"
 
 
+MAC_PACK_LINK = Path("comfyui-data") / "custom_nodes" / "ComfyUI-AppleSilicon-Optimized"
+
+
+@pytest.fixture
+def mac_pack(patch_rig):
+    """A one-commit Mac pack stand-in next to the ComfyUI one."""
+    src, _, _ = patch_rig
+    pack = src / "comfyui-mac-pack"
+    pack.mkdir()
+    (pack / "requirements.txt").write_text("")
+    (pack / "install.py").write_text("print('pack one')\n")
+    git(pack, "init", "-q", "-b", "main")
+    git(pack, "add", ".")
+    git(pack, "commit", "-q", "-m", "one")
+    return src
+
+
+def stage_with_mac_pack(home, src, commit, python = "exit 0"):
+    stubs = STAGE_STUBS.replace("export_tree()", "export_tree_stub()").replace(
+        'printf "#!/bin/sh\\n"', f"printf '#!/bin/sh\\n{python}\\n'"
+    )
+    return build_fn(
+        home,
+        f'ENGINES_SRC="{src}"; mkdir -p "$BUILD_ROOT"; {stubs} MAC_PACK_COMMIT={commit}; stage_comfyui',
+    )
+
+
+def test_the_mac_pack_is_staged_with_the_venv_and_linked_through_the_live_path(home, mac_pack):
+    result = stage_with_mac_pack(home, mac_pack, "1234567890abcdef")
+    assert result.returncode == 0, result.stderr
+    assert (home / "comfyui.new" / "mac-pack" / "install.py").read_text() == "print('pack one')\n"
+    assert staged_key(home).endswith(":macpack-1234567890ab")
+    assert (home / MAC_PACK_LINK).readlink() == home / "comfyui" / "mac-pack"
+    # a pack bump restages and the link is kept
+    (home / "calls").unlink()
+    bumped = stage_with_mac_pack(home, mac_pack, "ffffffffffffffff")
+    assert bumped.returncode == 0 and (home / "calls").exists(), bumped.stderr
+    assert staged_key(home).endswith(":macpack-ffffffffffff")
+    assert (home / MAC_PACK_LINK).is_symlink()
+
+
+def test_a_mac_pack_that_rejects_the_pinned_torch_fails_the_build(home, mac_pack):
+    result = stage_with_mac_pack(home, mac_pack, "1234567890abcdef", python = "exit 1")
+    assert result.returncode != 0 and "does not accept the pinned PyTorch" in result.stderr
+    assert not (home / "comfyui.new" / ".staged").exists() and not (home / "comfyui").exists()
+
+
+def test_a_hand_installed_mac_pack_is_never_replaced(home, mac_pack):
+    (home / MAC_PACK_LINK).mkdir(parents = True)
+    result = stage_with_mac_pack(home, mac_pack, "1234567890abcdef")
+    assert result.returncode != 0 and "separate copy of the Mac pack" in result.stderr
+    assert (home / MAC_PACK_LINK).is_dir() and not (home / MAC_PACK_LINK).is_symlink()
+
+
+@pytest.mark.parametrize(
+    "output,ok",
+    [
+        ("[AppleSilicon-Optimized] ASFP8_NATIVE=1 -> x", True),
+        ("starting", False),
+        ("[AppleSilicon-Optimized] ASFP8_NATIVE=1 -> x\n   0.1 seconds (IMPORT FAILED): pack", False),
+        ("[AppleSilicon-Optimized] ASFP8_NATIVE=1 -> x\n[AppleSilicon-Optimized] patch a.b failed: y", False),
+    ],
+)
+def test_the_smoke_test_requires_the_mac_pack_to_load(home, output, ok):
+    venv = home / "comfyui.new"
+    (venv / "src").mkdir(parents = True)
+    (venv / "mac-pack").mkdir()
+    fake_python(venv / "bin" / "python", f"cat <<'OUT'\n{output}\nOUT\n")
+    result = build_fn(home, f'mkdir -p "$BUILD_ROOT"; validate_comfyui "{venv}"')
+    assert (result.returncode == 0) == ok, result.stderr
+    assert ok or "did not load cleanly" in result.stderr
+
+
 def test_a_comfyui_patch_that_does_not_apply_fails_the_build_loudly(home, patch_rig):
     src, sub, patches = patch_rig
     (patches / "0001-bad.patch").write_text(_patch_text("not-there", "x"))
@@ -2684,8 +2759,9 @@ def test_generated_config_has_omlx_and_comfyui():
     assert comfy["extra_args"] == [
         "--lowvram",
         "--disable-smart-memory",
-        "--cpu-vae",
         "--disable-all-custom-nodes",
+        "--whitelist-custom-nodes",
+        "ComfyUI-AppleSilicon-Optimized",
         "--offline",
         "--cache-none",
     ]
@@ -2693,6 +2769,8 @@ def test_generated_config_has_omlx_and_comfyui():
         "PYTORCH_ENABLE_MPS_FALLBACK": "1",
         "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.5",
         "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8",
+        "ASFP8_DISABLE": "attn_router_mps,attention_backend,flash_attn_mtl",
+        "ASFP8_AUTOFIX": "0",
     }
     assert comfy["model_dirs"] == ["~/Models/comfyui"]
     # the migration copies from "# ComfyUI (bundled helper" to the end of the file
