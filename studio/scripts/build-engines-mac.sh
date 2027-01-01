@@ -9,6 +9,9 @@
 #                       swap unit. ComfyUI is not a pip package, so nothing installs the tree itself.
 #                       studio/engines/comfyui-patches/*.patch are applied to that exported src/ (never
 #                       the submodule); their hash is part of the comfyui marker.
+#                       mac-pack/ is an exported copy of studio/engines/comfyui-mac-pack, the Apple
+#                       Silicon custom node, linked into comfyui-data/custom_nodes. Its commit is part
+#                       of the marker too, so it swaps and rolls back with the venv.
 #   2. Write ~/.unsloth/engines/engines.toml if it is missing. An existing one is kept, but an
 #      old generated file is migrated (see --migrate-config).
 #
@@ -34,7 +37,7 @@
 #                      [omlx.env] OMLX_PEER_EVICT_URLS = "http://127.0.0.1:8001" line and the
 #                      retired debug switches OMLX_NAX = "1", OMLX_QWEN35_SPARSE_BOUNDARIES = "1" and
 #                      OMLX_QWEN35_QMM_NAX_VARIANT = "0" (exact generated lines only), turns the old
-#                      generated [comfyui] extra_args (exactly that line) into one with --cache-none,
+#                      generated [comfyui] extra_args (exactly that line) into one that loads the Mac pack,
 #                      and adds the two PYTORCH_MPS_*_WATERMARK_RATIO keys to [comfyui.env] when missing.
 #                      The original is copied to engines.toml.bak-<timestamp> first, every change is
 #                      logged, comments and other keys are preserved, and a second run is a no-op.
@@ -91,10 +94,12 @@ EXTERNAL_OMLX="${UNSLOTH_EXTERNAL_OMLX:-0}"
 
 # Submodules that are initialised, pin-checked and built. UNSLOTH_BUILD_COMFYUI=0 drops comfyui.
 [ "$EXTERNAL_OMLX" = 1 ] && ENGINE_SUBMODULES=() || ENGINE_SUBMODULES=(omlx)
-[ "$BUILD_COMFYUI" = 0 ] || ENGINE_SUBMODULES+=(comfyui)
+[ "$BUILD_COMFYUI" = 0 ] || ENGINE_SUBMODULES+=(comfyui comfyui-mac-pack)
 
 OMLX_COMMIT=""
 COMFYUI_COMMIT=""
+MAC_PACK_COMMIT=""
+MAC_PACK_NAME="ComfyUI-AppleSilicon-Optimized"  # the folder name engines.toml whitelists
 
 log() { printf '[engines] %s\n' "$*"; }
 die() { printf '[engines] error: %s\n' "$*" >&2; exit 1; }
@@ -116,7 +121,7 @@ init_submodules() {
   for sub in "${ENGINE_SUBMODULES[@]}"; do
     if ! [ -f "$ENGINES_SRC/$sub/.git" ] && ! [ -d "$ENGINES_SRC/$sub/.git" ]; then
       log "initialising submodule studio/engines/$sub"
-      depth=(); [ "$sub" != comfyui ] || depth=(--depth 1)
+      depth=(); [ "$sub" = omlx ] || depth=(--depth 1)
       git -C "$REPO" submodule update --init ${depth[@]+"${depth[@]}"} "studio/engines/$sub"
     fi
   done
@@ -125,6 +130,7 @@ init_submodules() {
   fi
   if [ "$BUILD_COMFYUI" != 0 ]; then
     COMFYUI_COMMIT="$(git -C "$ENGINES_SRC/comfyui" rev-parse HEAD)"
+    MAC_PACK_COMMIT="$(git -C "$ENGINES_SRC/comfyui-mac-pack" rev-parse HEAD)"
   fi
 }
 
@@ -314,29 +320,86 @@ stage_omlx() {
 
 # Import check, then the smoke test ComfyUI ships for CI: --quick-test-for-ci initialises every
 # node and exits before binding a port. Run from src/ like the helper does, with a scratch data dir.
+# With the Mac pack it runs on MPS with only that node allowed, because a failed custom node import
+# is just a log line to ComfyUI. First start compiles Metal kernels, which takes about a minute.
 validate_comfyui() { # <venv dir>
   "$1/bin/python" -c "import torch, torchvision, safetensors, aiohttp; assert torch.backends.mps.is_available(), 'MPS unavailable'; print('torch', torch.__version__)"
   mkdir -p "$BUILD_ROOT/comfyui-smoke"
   local rc=0
-  python3 - "$1" "$BUILD_ROOT/comfyui-smoke" <<'PY' || rc=$?
-import subprocess, sys
-venv, smoke = sys.argv[1:3]
+  python3 - "$1" "$BUILD_ROOT/comfyui-smoke" "$MAC_PACK_NAME" <<'PY' || rc=$?
+import os, subprocess, sys
+venv, smoke, pack = sys.argv[1:4]
+cmd = [f"{venv}/bin/python", "main.py", "--quick-test-for-ci", "--base-directory", smoke,
+       "--disable-all-custom-nodes"]
+has_pack = os.path.isdir(f"{venv}/mac-pack")
+if has_pack:
+    os.makedirs(f"{smoke}/custom_nodes", exist_ok=True)
+    os.symlink(f"{venv}/mac-pack", f"{smoke}/custom_nodes/{pack}")
+    cmd += ["--whitelist-custom-nodes", pack]
+else:
+    cmd.append("--cpu")
 try:
-    run = subprocess.run(
-        [f"{venv}/bin/python", "main.py", "--quick-test-for-ci", "--base-directory", smoke,
-         "--disable-all-custom-nodes", "--cpu"],
-        cwd=f"{venv}/src", timeout=300, capture_output=True, text=True,
-    )
+    run = subprocess.run(cmd, cwd=f"{venv}/src", timeout=300, capture_output=True, text=True,
+                         env={**os.environ, "ASFP8_AUTOFIX": "0"})
 except subprocess.TimeoutExpired:
     print("ComfyUI smoke test timed out after 300 s", file=sys.stderr)
     sys.exit(1)
+out = run.stdout + run.stderr
 if run.returncode != 0:
-    print((run.stdout + run.stderr)[-3000:], file=sys.stderr)
+    print(out[-3000:], file=sys.stderr)
     sys.exit(1)
+if has_pack:
+    bad = [l for l in out.splitlines()
+           if "IMPORT FAILED" in l or "NATIVE METAL KERNELS DISABLED" in l or "is not a checked build" in l
+           or ("[AppleSilicon-Optimized] patch " in l and " failed: " in l)]
+    if bad or "[AppleSilicon-Optimized] ASFP8_NATIVE=1" not in out:
+        print("the Mac pack did not load cleanly:\n" + "\n".join(bad or [out[-3000:]]), file=sys.stderr)
+        sys.exit(1)
 PY
   # the scratch data dir (db, temp, user) is only for this check
   rm -rf "$BUILD_ROOT/comfyui-smoke"
   return "$rc"
+}
+
+# The Mac pack checks its PyTorch build and dependencies at start and would install what is missing.
+# They are pinned in comfyui-constraints.txt, so --check must pass here; the second call only records that.
+install_mac_pack() { # <venv dir>
+  export_tree "$ENGINES_SRC/comfyui-mac-pack" "$1/mac-pack"
+  pip_install "$1" -r "$1/mac-pack/requirements.txt" -c "$ENGINES_SRC/comfyui-constraints.txt" \
+    >"$BUILD_ROOT/comfyui-mac-pack-install.log" 2>&1 \
+    || { tail -n 30 "$BUILD_ROOT/comfyui-mac-pack-install.log" >&2; die "Mac pack dependencies failed to install"; }
+  "$1/bin/python" "$1/mac-pack/install.py" --check \
+    || die "the Mac pack does not accept the pinned PyTorch build; check comfyui-constraints.txt against its dev/tested_runtime.json"
+  "$1/bin/python" "$1/mac-pack/install.py"
+}
+
+# ComfyUI loads custom nodes from its data dir. The link goes through the live path, so a swap or a
+# rollback switches the pack with the venv.
+link_mac_pack() {
+  local target="$ENGINES_HOME/comfyui/mac-pack" link
+  link="$(comfyui_data_dir)/custom_nodes/$MAC_PACK_NAME"
+  if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then return 0; fi
+  if [ -e "$link" ] || [ -L "$link" ]; then
+    die "$link is a separate copy of the Mac pack; move it away first"
+  fi
+  mkdir -p "$(dirname "$link")"
+  ln -s "$target" "$link"
+}
+
+# [comfyui] data_dir from engines.toml, expanded as engines_launch.py does, or the launcher's default.
+comfyui_data_dir() {
+  python3 - "$WRAPPERS" "$ENGINES_HOME" <<'PY'
+import sys
+from pathlib import Path
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import engines_launch
+home = Path(sys.argv[2])
+data_dir = None
+if (home / "engines.toml").exists():
+    data_dir = engines_launch.tomllib.loads((home / "engines.toml").read_text()).get("comfyui", {}).get("data_dir")
+print(engines_launch.expand(data_dir) if data_dir else home / "comfyui-data")
+PY
 }
 
 # The swap unit is the whole <ENGINES_HOME>/comfyui dir: the venv AND src/ (an exported copy of the
@@ -344,7 +407,7 @@ PY
 stage_comfyui() {
   local venv="$ENGINES_HOME/comfyui" new="$ENGINES_HOME/comfyui.new"
   local constraints="$ENGINES_SRC/comfyui-constraints.txt"
-  local want="$COMFYUI_COMMIT:py$COMFYUI_PYTHON:constraints-$(shasum -a 256 "$constraints" | cut -c1-12)$(comfyui_patches_key)"
+  local want="$COMFYUI_COMMIT:py$COMFYUI_PYTHON:constraints-$(shasum -a 256 "$constraints" | cut -c1-12)$(comfyui_patches_key)${MAC_PACK_COMMIT:+:macpack-${MAC_PACK_COMMIT:0:12}}"
   if [ "$FORCE" = 0 ] && [ "$(marker_get comfyui)" = "$want" ] && [ -x "$venv/bin/python" ]; then
     log "comfyui venv: up to date ($COMFYUI_COMMIT)"
     discard_stale_staged "$new"
@@ -360,6 +423,10 @@ stage_comfyui() {
   apply_comfyui_patches "$new/src"
   pip_install "$new" -r "$new/src/requirements.txt" -c "$constraints" >"$BUILD_ROOT/comfyui-install.log" 2>&1 \
     || { tail -n 30 "$BUILD_ROOT/comfyui-install.log" >&2; die "comfyui install failed (log: $BUILD_ROOT/comfyui-install.log)"; }
+  if [ -n "$MAC_PACK_COMMIT" ]; then
+    install_mac_pack "$new"
+    link_mac_pack
+  fi
   validate_comfyui "$new"
   record_staged "$new" comfyui "$want"
 }
@@ -539,7 +606,8 @@ def has_comfyui():
 
 
 OLD_COMFY_ARGS = '["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline"]'
-NEW_COMFY_ARGS = '["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--cache-none"]'
+CACHE_COMFY_ARGS = '["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--cache-none"]'
+NEW_COMFY_ARGS = '["--lowvram", "--disable-smart-memory", "--disable-all-custom-nodes", "--whitelist-custom-nodes", "ComfyUI-AppleSilicon-Optimized", "--offline", "--cache-none"]'
 WATERMARKS = [
     ("PYTORCH_MPS_LOW_WATERMARK_RATIO", '"0.5"'),
     ("PYTORCH_MPS_HIGH_WATERMARK_RATIO", '"0.8"'),
@@ -548,16 +616,27 @@ WATERMARK_NOTE = [
     "# Reclaim freed MPS buffers early and cap MPS memory so Qwen-Image edit jobs do not grow to 80 GB",
     "# (added by the engines.toml migration; see comfyui-edit-memory-diag.md).",
 ]
+MAC_PACK_ENV = [
+    ("ASFP8_AUTOFIX", '"0"'),
+]
+MAC_PACK_NOTE = [
+    "# Mac pack: never install packages at start, the build does that.",
+]
 
 if has_comfyui():
     # extra_args is replaced only when it is exactly the old generated default; a customized line stays.
     sec = span("comfyui")
+    generated_args = False
     if sec:
         for i in range(sec[0] + 1, sec[1]):
             m = re.match(r"^(\s*extra_args\s*=\s*)(.*?)(\r?\n?)$", lines[i])
-            if m and m.group(2) == OLD_COMFY_ARGS:
+            if m and m.group(2) in (OLD_COMFY_ARGS, CACHE_COMFY_ARGS):
+                if m.group(2) == OLD_COMFY_ARGS:
+                    changes.append("[comfyui] extra_args gained --cache-none")
                 lines[i] = m.group(1) + NEW_COMFY_ARGS + m.group(3)
-                changes.append("[comfyui] extra_args gained --cache-none")
+                changes.append("[comfyui] extra_args loads the Mac pack and decodes on the GPU")
+            if m and m.group(2) in (OLD_COMFY_ARGS, CACHE_COMFY_ARGS, NEW_COMFY_ARGS):
+                generated_args = True
                 break
     # Watermark keys are added to an existing [comfyui.env] section, or a new one, never overwritten.
     env_sec = span("comfyui.env")
@@ -568,10 +647,13 @@ if has_comfyui():
             if m:
                 present.add(m.group(1))
     missing = [(k, v) for k, v in WATERMARKS if k not in present]
-    if missing:
+    pack_missing = [(k, v) for k, v in MAC_PACK_ENV if k not in present] if generated_args else []
+    if missing or pack_missing:
         trial = list(lines)
-        add = [n + eol for n in WATERMARK_NOTE]
-        add += [f"{k} = {v}{eol}" for k, v in missing]
+        add = []
+        for note, keys in ((WATERMARK_NOTE, missing), (MAC_PACK_NOTE, pack_missing)):
+            if keys:
+                add += [n + eol for n in note] + [f"{k} = {v}{eol}" for k, v in keys]
         if env_sec:
             at = env_sec[0] + 1
             for i in range(env_sec[0] + 1, env_sec[1]):
@@ -590,9 +672,9 @@ if has_comfyui():
             trial.extend(add)
         if parses("".join(trial)):
             lines[:] = trial
-            changes.append("[comfyui.env] added " + ", ".join(k for k, _ in missing))
+            changes.append("[comfyui.env] added " + ", ".join(k for k, _ in missing + pack_missing))
         else:
-            say("could not add the MPS watermark keys (env is defined another way); left as is")
+            say("could not add the ComfyUI env keys (env is defined another way); left as is")
 
 if not has_comfyui():
     try:

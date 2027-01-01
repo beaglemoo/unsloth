@@ -1,5 +1,6 @@
-# ComfyUI v0.49.0 81ede543, updated 2026-12-22. The torch stack remains pinned to the
-# StoryPress-tested Apple Silicon build. Regenerate the complete freeze with any future ComfyUI bump.
+# ComfyUI v0.49.0 81ede543, updated 2027-01-01. torch and torchvision are the build
+# that studio/engines/comfyui-mac-pack was checked on (see its dev/tested_runtime.json). Its fast
+# routes switch off on other builds. Regenerate the complete freeze with any future ComfyUI bump.
 # The v0.39 freeze came from the StoryPress ComfyUI runtime venv (Python 3.13.14, torch 2.12.1,
 # ComfyUI v0.39.0 b0b74356, the stack proven with Qwen-Image 2.1 on this Mac), 2026-10-07:
 #   uv pip freeze --python "$HOME/Library/Application Support/StoryPressRuntime/ComfyUI/.venv/bin/python"
@@ -51,8 +52,10 @@ markdown-it-py==4.2.0
 markupsafe==3.0.3
 mdurl==0.1.2
 mpmath==1.3.0
+mtlflashattn==0.2.0
 multidict==6.9.1
 networkx==3.7
+ninja==1.13.2
 numpy==2.5.3
 packaging==26.3
 pillow==12.3.0
@@ -78,10 +81,10 @@ spandrel==0.4.2
 sqlalchemy==2.0.54
 sympy==1.14.0
 tokenizers==0.23.2
-torch==2.12.1
+torch==2.15.0
 torchaudio==2.11.0
 torchsde==0.2.6
-torchvision==0.27.1
+torchvision==0.29.2
 tqdm==4.70.1
 trampoline==0.1.2
 transformers==5.17.0
