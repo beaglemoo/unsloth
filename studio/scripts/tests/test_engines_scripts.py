@@ -2156,6 +2156,23 @@ def test_a_mac_pack_that_rejects_the_pinned_torch_fails_the_build(home, mac_pack
     assert not (home / "comfyui.new" / ".staged").exists() and not (home / "comfyui").exists()
 
 
+def test_the_mac_pack_is_linked_into_the_configured_data_dir(home, mac_pack):
+    data = home.parent / "elsewhere"
+    (home / "engines.toml").write_text(f'[comfyui]\ndata_dir = "{data}"\n')
+    result = stage_with_mac_pack(home, mac_pack, "1234567890abcdef")
+    assert result.returncode == 0, result.stderr
+    assert (data / "custom_nodes" / MAC_PACK_LINK.name).readlink() == home / "comfyui" / "mac-pack"
+    assert not (home / "comfyui-data").exists()
+
+
+def test_a_mac_pack_linked_from_somewhere_else_is_never_replaced(home, mac_pack):
+    (home / MAC_PACK_LINK).parent.mkdir(parents = True)
+    (home / MAC_PACK_LINK).symlink_to(home / "mine")
+    result = stage_with_mac_pack(home, mac_pack, "1234567890abcdef")
+    assert result.returncode != 0 and "separate copy of the Mac pack" in result.stderr
+    assert (home / MAC_PACK_LINK).readlink() == home / "mine"
+
+
 def test_a_hand_installed_mac_pack_is_never_replaced(home, mac_pack):
     (home / MAC_PACK_LINK).mkdir(parents = True)
     result = stage_with_mac_pack(home, mac_pack, "1234567890abcdef")
@@ -2847,7 +2864,9 @@ def test_an_existing_comfyui_section_is_left_untouched(home, text):
 
 
 OLD_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline"]'
-NEW_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--cache-none"]'
+CACHE_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--cpu-vae", "--disable-all-custom-nodes", "--offline", "--cache-none"]'
+NEW_ARGS = 'extra_args = ["--lowvram", "--disable-smart-memory", "--disable-all-custom-nodes", "--whitelist-custom-nodes", "ComfyUI-AppleSilicon-Optimized", "--offline", "--cache-none"]'
+PACK_ENV = 'ASFP8_DISABLE = "attn_router_mps,attention_backend,flash_attn_mtl"\nASFP8_AUTOFIX = "0"\n'
 
 
 def test_an_old_generated_comfyui_section_gets_cache_none_and_the_watermarks_in_one_backup(home):
@@ -2864,13 +2883,15 @@ def test_an_old_generated_comfyui_section_gets_cache_none_and_the_watermarks_in_
     assert text.startswith(
         f'# mine\n[comfyui]\nport = 8844\n# flags\n{NEW_ARGS}\n\n[comfyui.env]\nPYTORCH_ENABLE_MPS_FALLBACK = "1"\n# Reclaim'
     )
-    assert text.endswith(WM)
+    assert WM in text and text.endswith(PACK_ENV)
     data = tomllib.loads(text)["comfyui"]
     assert data["extra_args"][-1] == "--cache-none"
     assert data["env"] == {
         "PYTORCH_ENABLE_MPS_FALLBACK": "1",
         "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.5",
         "PYTORCH_MPS_HIGH_WATERMARK_RATIO": "0.8",
+        "ASFP8_DISABLE": "attn_router_mps,attention_backend,flash_attn_mtl",
+        "ASFP8_AUTOFIX": "0",
     }
     backups = list(home.glob("engines.toml.bak-*"))
     assert len(backups) == 1 and backups[0].read_text() == original
@@ -2878,6 +2899,22 @@ def test_an_old_generated_comfyui_section_gets_cache_none_and_the_watermarks_in_
     again = build_fn(home, "migrate_config")
     assert again.returncode == 0 and "nothing to migrate" in again.stdout
     assert config.stat().st_mtime_ns == before and list(home.glob("engines.toml.bak-*")) == backups
+
+
+def test_the_previous_generated_args_switch_to_the_mac_pack_and_keep_user_env(home):
+    import tomllib
+
+    original = f'[comfyui]\nport = 8844\n{CACHE_ARGS}\n\n[comfyui.env]\nMINE = "1"\nASFP8_AUTOFIX = "1"\n{WM}'
+    config, result = config_migrate(home, original)
+    assert result.returncode == 0, result.stderr
+    assert "loads the Mac pack" in result.stdout and "--cache-none" not in result.stdout
+    data = tomllib.loads(config.read_text())["comfyui"]
+    assert f"{NEW_ARGS}\n" in config.read_text()
+    assert data["env"]["MINE"] == "1" and data["env"]["ASFP8_AUTOFIX"] == "1"
+    assert data["env"]["ASFP8_DISABLE"].startswith("attn_router_mps")
+    before = config.read_text()
+    assert "nothing to migrate" in build_fn(home, "migrate_config").stdout
+    assert config.read_text() == before
 
 
 def test_the_watermarks_go_into_the_env_section_even_when_another_section_follows(home):
